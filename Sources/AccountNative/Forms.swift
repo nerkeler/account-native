@@ -330,10 +330,10 @@ struct GeneratorView: View {
     @State var lower = true
     @State var digits = true
     @State var symbols = true
-    private let presets = [12, 16, 18, 24, 32]
+    private let presets = [6, 8, 12, 16, 18]
 
     var body: some View {
-        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 默认 18 位 · 排除易混淆字符", idealHeight: 500) {
+        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 支持 4–128 位 · 排除易混淆字符", idealHeight: 500) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(value)
@@ -370,7 +370,7 @@ struct GeneratorView: View {
                                 .onChange(of: lengthText) { _, newValue in
                                     let digitsOnly = newValue.filter(\.isNumber)
                                     if digitsOnly != newValue { lengthText = digitsOnly }
-                                    if let parsed = Int(digitsOnly), (8...128).contains(parsed), parsed != length {
+                                    if let parsed = Int(digitsOnly), (4...128).contains(parsed), parsed != length {
                                         length = parsed
                                         generate()
                                     }
@@ -378,7 +378,7 @@ struct GeneratorView: View {
                             Stepper("", value: Binding(
                                 get: { length },
                                 set: { setLength($0) }
-                            ), in: 8...128)
+                            ), in: 4...128)
                             .labelsHidden()
                             Text("位").font(.caption).foregroundStyle(.secondary)
                         }
@@ -406,7 +406,7 @@ struct GeneratorView: View {
                             get: { Double(length) },
                             set: { setLength(Int($0.rounded())) }
                         ),
-                        in: 8...128
+                        in: 4...128
                     )
 
                     Divider()
@@ -439,7 +439,7 @@ struct GeneratorView: View {
     }
 
     private func setLength(_ next: Int) {
-        let clamped = min(max(next, 8), 128)
+        let clamped = min(max(next, 4), 128)
         length = clamped
         lengthText = "\(clamped)"
         generate()
@@ -607,7 +607,23 @@ struct SettingsView: View {
     @State var health = ""
 
     var body: some View {
-        SheetFrame(title: "设置", icon: "slider.horizontal.3", subtitle: "自动锁定、剪贴板保护与离线工具", idealHeight: 575) {
+        SheetFrame(title: "设置", icon: "slider.horizontal.3", subtitle: "外观主题、自动锁定、剪贴板保护与离线工具", idealHeight: 650) {
+            ElevatedCard(padding: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("外观模式", systemImage: "circle.lefthalf.filled").font(.headline)
+                    Picker("外观模式", selection: $model.appearance) {
+                        ForEach(AppModel.AppearanceMode.allCases) { mode in
+                            Text(mode.label).tag(mode)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    Text("选择「跟随系统」可随 macOS 浅色/深色外观自动切换。也可点击侧边栏底部主题图标快速切换。")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     Label("安全与自动锁定", systemImage: "lock.shield.fill").font(.headline)

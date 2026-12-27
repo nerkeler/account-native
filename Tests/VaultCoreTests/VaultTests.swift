@@ -61,6 +61,8 @@ final class VaultTests {
             let p = try Crypto.password(length: 30); XCTAssertEqual(p.count, 30)
             XCTAssertTrue(p.contains(where: \.isUppercase)); XCTAssertTrue(p.contains(where: \.isLowercase)); XCTAssertTrue(p.contains(where: \.isNumber))
         }
+        XCTAssertEqual(try Crypto.password(length: 4).count, 4)
+        XCTAssertThrowsError(try Crypto.password(length: 3))
         XCTAssertThrowsError(try Crypto.password(upper: false, lower: false, digits: false, symbols: false))
     }
 }

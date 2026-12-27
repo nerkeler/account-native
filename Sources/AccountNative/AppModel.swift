@@ -30,6 +30,46 @@ import Security
     @Published var tableMode = false
     @Published var sidebarCollapsed = false
     @Published var profile = VaultProfile()
+    enum AppearanceMode: String, CaseIterable, Identifiable {
+        case system = "system"
+        case light = "light"
+        case dark = "dark"
+        var id: String { rawValue }
+        var label: String {
+            switch self {
+            case .system: return "跟随系统"
+            case .light: return "浅色"
+            case .dark: return "深色"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .system: return "circle.lefthalf.filled"
+            case .light: return "sun.max.fill"
+            case .dark: return "moon.fill"
+            }
+        }
+        var next: AppearanceMode {
+            switch self {
+            case .system: return .light
+            case .light: return .dark
+            case .dark: return .system
+            }
+        }
+        var nsAppearance: NSAppearance? {
+            switch self {
+            case .system: return nil
+            case .light: return NSAppearance(named: .aqua)
+            case .dark: return NSAppearance(named: .darkAqua)
+            }
+        }
+    }
+    @Published var appearance: AppearanceMode = .system {
+        didSet {
+            NSApp?.appearance = appearance.nsAppearance
+            if appearance != oldValue { savePreferences() }
+        }
+    }
     @Published var lockMinutes = 5
     @Published var clipboardSeconds = 30
     @Published var quick = false
@@ -50,6 +90,7 @@ import Security
         } else { root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("AccountNative", isDirectory: true) }
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         if let data = try? Data(contentsOf: root.appendingPathComponent("identity-labels.json")), let names = try? JSONDecoder().decode([String:String].self, from:data) { aliases = names }
+        loadPreferences()
         refreshFiles()
         timer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] _ in Task { @MainActor in
             guard let self else { return }
@@ -110,14 +151,26 @@ import Security
         let configURL = root.appendingPathComponent("config-\(v.envelope.id).json")
         if let data = try? Data(contentsOf:configURL), let config = try? JSONDecoder().decode(DAVConfig.self,from:data) { dav = config }
         else { dav = DAVConfig(); dav.folder = "AccountNative-" + String(v.envelope.id.uuidString.prefix(8)) }
+        loadPreferences()
+    }
+    func loadPreferences() {
         let prefs = root.appendingPathComponent("preferences.json")
-        if let data = try? Data(contentsOf:prefs), let values = try? JSONDecoder().decode([String:Int].self,from:data) {
-            lockMinutes = [1,5,15].contains(values["lock"] ?? 0) ? values["lock"]! : 5
-            clipboardSeconds = [15,30,60].contains(values["clipboard"] ?? 0) ? values["clipboard"]! : 30
+        guard let data = try? Data(contentsOf: prefs) else { return }
+        if let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            if let lock = dict["lock"] as? Int, [1, 5, 15].contains(lock) { lockMinutes = lock }
+            if let clip = dict["clipboard"] as? Int, [15, 30, 60].contains(clip) { clipboardSeconds = clip }
+            if let raw = dict["appearance"] as? String, let mode = AppearanceMode(rawValue: raw) {
+                if appearance != mode { appearance = mode }
+                NSApp?.appearance = mode.nsAppearance
+            }
         }
     }
     func savePreferences() {
-        perform { try Vault.atomicWrite(JSONEncoder().encode(["lock":lockMinutes,"clipboard":clipboardSeconds]),to:root.appendingPathComponent("preferences.json")) }
+        let payload: [String: Any] = ["lock": lockMinutes, "clipboard": clipboardSeconds, "appearance": appearance.rawValue]
+        perform {
+            let data = try JSONSerialization.data(withJSONObject: payload)
+            try Vault.atomicWrite(data, to: root.appendingPathComponent("preferences.json"))
+        }
     }
     func refreshFiles() {
         files = ((try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "accountvault" }.sorted { $0.lastPathComponent < $1.lastPathComponent }

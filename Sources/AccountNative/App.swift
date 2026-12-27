@@ -11,6 +11,7 @@ import VaultCore
                 .onAppear {
                     NSApplication.shared.setActivationPolicy(.regular)
                     NSApplication.shared.activate(ignoringOtherApps: true)
+                    NSApp.appearance = model.appearance.nsAppearance
                     Runtime.shared.start(model)
                 }
         }
@@ -309,12 +310,11 @@ struct SplitWorkspaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                // Column 1: Smooth Collapsible Sidebar
+                // Column 1: Collapsible Sidebar (no outer HStack animation to keep macOS subpixel text razor-sharp)
                 if !model.sidebarCollapsed {
                     sidebarColumn
                         .frame(width: 224)
                         .background(Theme.surfaceSubtle)
-                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider()
                 }
 
@@ -330,7 +330,6 @@ struct SplitWorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.canvas)
             }
-            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: model.sidebarCollapsed)
 
             // Minimal refined bottom bar
             Divider()
@@ -356,15 +355,15 @@ struct SplitWorkspaceView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Natural traffic-light clearance
-            Spacer().frame(height: 34)
+            // Compact traffic-light clearance so profile card sits cleanly right below window controls
+            Spacer().frame(height: 18)
 
             // Interactive Vault Identity Profile Card
             VaultProfileCard(name: model.vault?.name ?? "密码库", profile: model.profile) {
                 model.sheet = .profile
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 14)
+            .padding(.bottom, 12)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -403,21 +402,31 @@ struct SplitWorkspaceView: View {
 
             Spacer(minLength: 8)
 
-            HStack(spacing: 8) {
+            HStack(spacing: 6) {
                 Button { model.lock() } label: {
-                    Label("锁定 / 切换身份", systemImage: "lock.fill")
+                    Label("锁定", systemImage: "lock.fill")
                 }
                 .buttonStyle(SecondaryPillButtonStyle(fullWidth: true, compact: true))
+                .help("锁定 / 切换身份 (⇧⌘L)")
 
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = true }
+                    model.appearance = model.appearance.next
+                    model.notify("外观已切换：\(model.appearance.label)")
+                } label: {
+                    Image(systemName: model.appearance.icon)
+                }
+                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                .help("切换外观：当前「\(model.appearance.label)」")
+
+                Button {
+                    model.sidebarCollapsed = true
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
                 .buttonStyle(SecondaryPillButtonStyle(compact: true))
                 .help("折叠侧边栏 (⌥⌘S)")
             }
-            .padding(14)
+            .padding(12)
         }
     }
 
@@ -438,7 +447,7 @@ struct SplitWorkspaceView: View {
 
                 if model.sidebarCollapsed {
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = false }
+                        model.sidebarCollapsed = false
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
@@ -795,8 +804,6 @@ struct AccountRowView: View {
                 onDoubleClick()
             }
         }
-        .animation(.easeOut(duration: 0.14), value: hovered)
-        .animation(.easeOut(duration: 0.14), value: isSelected)
         .onHover { hovered = $0 }
     }
 }
@@ -838,7 +845,6 @@ struct DetailView: View {
     @State private var historyExpanded = false
     @State private var copied: String?
     @State private var starPop = false
-    @State private var appeared = false
 
     var body: some View {
         ScrollView {
@@ -1063,13 +1069,8 @@ struct DetailView: View {
             .padding(.horizontal, 30)
             .padding(.top, 22)
             .padding(.bottom, 28)
-            .opacity(appeared ? 1 : 0)
-            .offset(y: appeared ? 0 : 6)
         }
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.18)) { appeared = true }
-        }
-        .onDisappear { appeared = false; revealed = nil; history = [] }
+        .onDisappear { revealed = nil; history = [] }
         .onChange(of: historyExpanded) { _, expanded in if !expanded { history = [] } }
         .task(id: revealed) {
             guard revealed != nil else { return }

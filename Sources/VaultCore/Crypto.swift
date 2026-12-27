@@ -48,7 +48,7 @@ public enum Crypto {
     }
     public static func password(length: Int = 18, upper: Bool = true, lower: Bool = true, digits: Bool = true, symbols: Bool = true) throws -> String {
         let groups = [(upper,"ABCDEFGHJKLMNPQRSTUVWXYZ"),(lower,"abcdefghijkmnopqrstuvwxyz"),(digits,"23456789"),(symbols,"!@#$%&*+-_=?")].filter(\.0).map { Array($0.1) }
-        guard !groups.isEmpty, (8...128).contains(length) else { throw VaultError.invalid("请选择字符类型，长度应为 8–128。") }
+        guard !groups.isEmpty, (4...128).contains(length) else { throw VaultError.invalid("请选择字符类型，长度应为 4–128。") }
         func pick(_ n: Int) throws -> Int {
             let limit = 256 - 256 % n
             while true { let b = Int(try random(1)[0]); if b < limit { return b % n } }
