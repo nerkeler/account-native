@@ -28,8 +28,9 @@ public struct VaultProfile: Codable, Equatable {
     public var symbol: String = "lock.shield.fill"
     public var colorIndex: Int = 0
     public var avatar: Data? = nil
-    public init(subtitle: String = "独立身份 · 离线本机", symbol: String = "lock.shield.fill", colorIndex: Int = 0, avatar: Data? = nil) {
-        self.subtitle = subtitle; self.symbol = symbol; self.colorIndex = colorIndex; self.avatar = avatar
+    public var davPassword: String? = nil
+    public init(subtitle: String = "独立身份 · 离线本机", symbol: String = "lock.shield.fill", colorIndex: Int = 0, avatar: Data? = nil, davPassword: String? = nil) {
+        self.subtitle = subtitle; self.symbol = symbol; self.colorIndex = colorIndex; self.avatar = avatar; self.davPassword = davPassword
     }
 }
 public struct Payload: Codable {
@@ -152,8 +153,19 @@ public final class Vault {
             guard let old = payload else { throw VaultError.locked }
             var cleaned = profile
             cleaned.subtitle = trimmedSubtitle.isEmpty ? "独立身份 · 离线本机" : trimmedSubtitle
+            if cleaned.davPassword == nil { cleaned.davPassword = old.profile?.davPassword }
             payload?.name = trimmedName
             payload?.profile = cleaned
+            do { try save() } catch { payload = old; throw error }
+        }
+    }
+    public func updateDAVPassword(_ password: String?) throws {
+        try stateLock.withLock {
+            guard let old = payload else { throw VaultError.locked }
+            var current = old.profile ?? VaultProfile()
+            let trimmed = password?.trimmingCharacters(in: .whitespacesAndNewlines)
+            current.davPassword = (trimmed?.isEmpty == false) ? trimmed : nil
+            payload?.profile = current
             do { try save() } catch { payload = old; throw error }
         }
     }
