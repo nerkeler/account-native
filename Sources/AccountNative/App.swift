@@ -354,7 +354,7 @@ struct SplitWorkspaceView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Top bar with traffic-light breathing space & collapse toggle
+            // Traffic-light aligned top row with compact collapse toggle
             HStack {
                 Spacer()
                 Button {
@@ -365,16 +365,16 @@ struct SplitWorkspaceView: View {
                 .buttonStyle(IconActionButtonStyle())
                 .help("折叠侧边栏 (⌥⌘S)")
             }
-            .padding(.horizontal, 12)
-            .padding(.top, 8)
-            .padding(.bottom, 6)
+            .frame(height: 36)
+            .padding(.horizontal, 10)
 
             // Interactive Vault Identity Profile Card
             VaultProfileCard(name: model.vault?.name ?? "密码库", profile: model.profile) {
                 model.sheet = .profile
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 16)
+            .padding(.top, 2)
+            .padding(.bottom, 14)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -425,9 +425,10 @@ struct SplitWorkspaceView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
-            // Header
-            HStack(alignment: .center, spacing: 8) {
+            // Compact unified header (aligns cleanly with macOS traffic lights when sidebar is collapsed)
+            HStack(alignment: .center, spacing: 6) {
                 if model.sidebarCollapsed {
+                    Spacer().frame(width: 66)
                     Button {
                         model.sidebarCollapsed = false
                     } label: {
@@ -437,16 +438,36 @@ struct SplitWorkspaceView: View {
                     .help("展开侧边栏 (⌥⌘S)")
                 }
                 Text(model.collection)
-                    .font(.title3.bold())
+                    .font(.system(size: 16, weight: .bold))
+                    .lineLimit(1)
                 Text("\(model.filtered.count)")
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
                     .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 8).padding(.vertical, 2)
+                    .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Theme.accent.opacity(0.12), in: Capsule())
-                    .contentTransition(.numericText())
-                    .animation(Theme.springSnappy, value: model.filtered.count)
-                Spacer()
+                Spacer(minLength: 4)
+
+                Menu {
+                    Button("导入 CSV 文件…") { model.pickImport() }
+                    Button("迁移旧版数据库…") { model.sheet = .legacy }
+                } label: {
+                    Image(systemName: "square.and.arrow.down")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .help("导入 CSV 或旧版数据库")
+
+                Button { model.tableMode = true } label: {
+                    Image(systemName: "tablecells")
+                }
+                .buttonStyle(IconActionButtonStyle())
+                .help("切换到全宽表格视图")
+
                 Button { model.quick = true } label: {
                     Image(systemName: "magnifyingglass")
                 }
@@ -457,20 +478,20 @@ struct SplitWorkspaceView: View {
                     Image(systemName: "plus")
                         .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                        .background(LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                        .shadow(color: Theme.accent.opacity(0.28), radius: 5, x: 0, y: 2)
+                        .frame(width: 26, height: 26)
+                        .background(LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help("新建账号 (⌘N)")
             }
-            .padding(.horizontal, 16)
-            .padding(.top, model.sidebarCollapsed ? 32 : 16)
-            .padding(.bottom, 10)
+            .frame(height: 36)
+            .padding(.horizontal, 12)
+            .padding(.top, 2)
+            .padding(.bottom, 6)
 
             ModernSearchField(placeholder: "搜索网站、账号、标签或备注", text: $model.query)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 10)
+                .padding(.horizontal, 12)
+                .padding(.bottom, 8)
 
             if model.filtered.isEmpty {
                 VStack(spacing: 14) {
@@ -544,33 +565,6 @@ struct SplitWorkspaceView: View {
                 }
                 .scrollIndicators(.automatic)
             }
-
-            Divider()
-            HStack(spacing: 8) {
-                Menu {
-                    Button("导入 CSV 文件…") { model.pickImport() }
-                    Button("迁移旧版数据库…") { model.sheet = .legacy }
-                } label: {
-                    Label("导入", systemImage: "square.and.arrow.down")
-                        .font(.callout.weight(.medium))
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .padding(.horizontal, 10).padding(.vertical, 6)
-                .background(Theme.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
-
-                Spacer()
-
-                Button { model.tableMode = true } label: {
-                    Label("表格视图", systemImage: "tablecells")
-                }
-                .buttonStyle(SecondaryPillButtonStyle(compact: true))
-                .help("切换到全宽表格整理模式")
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .background(Theme.surfaceSubtle.opacity(0.6))
         }
     }
 
@@ -1065,7 +1059,9 @@ struct DetailView: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(32)
+            .padding(.horizontal, 30)
+            .padding(.top, 22)
+            .padding(.bottom, 28)
         }
         .onDisappear { revealed = nil; history = [] }
         .onChange(of: historyExpanded) { _, expanded in if !expanded { history = [] } }
@@ -1125,13 +1121,15 @@ struct DetailFieldRow: View {
 struct FullTableView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Spacer().frame(height: 30)
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("账号整理").font(.system(size: 24, weight: .bold))
-                    Text("\(model.vault?.name ?? "") · \(model.filtered.count) 条 · 按你的顺序排列")
-                        .font(.callout).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 10) {
+            // Traffic-light aligned compact top bar (eliminates dead top space)
+            HStack(alignment: .center, spacing: 10) {
+                Spacer().frame(width: 64)
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("账号整理").font(.system(size: 17, weight: .bold))
+                    Text("\(model.vault?.name ?? "") · \(model.filtered.count) 条")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Picker("分组", selection: $model.collection) {
@@ -1141,7 +1139,7 @@ struct FullTableView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 260)
+                .frame(width: 248)
 
                 Button { model.tableMode = false } label: {
                     Label("三栏视图", systemImage: "sidebar.left")
@@ -1151,6 +1149,7 @@ struct FullTableView: View {
                     Label("新建账号", systemImage: "plus")
                 }.buttonStyle(PrimaryPillButtonStyle(compact: true))
             }
+            .frame(height: 36)
 
             ModernSearchField(placeholder: "搜索网站、账号、网址、标签或备注", text: $model.query)
 
@@ -1168,7 +1167,7 @@ struct FullTableView: View {
                 TableColumn("备注", value: \.note)
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
 
             HStack(spacing: 8) {
                 Button("导入 CSV…") { model.pickImport() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
@@ -1186,8 +1185,9 @@ struct FullTableView: View {
                 Text(model.status).font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 26)
-        .padding(.bottom, 20)
+        .padding(.horizontal, 20)
+        .padding(.top, 4)
+        .padding(.bottom, 16)
         .background(Theme.canvas)
     }
 }

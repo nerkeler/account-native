@@ -1,6 +1,19 @@
 # Account Native
 
-一个面向 Apple Silicon 的原生离线密码管理器。保留账号表整理、手动排序与浏览器 CSV 迁移，把个人、工作等身份放进独立加密密码库。联网只发生在你主动获取官网图标、测试 WebDAV 或操作远程备份时。
+<p align="center">
+  <img src="docs/icon.png" width="112" height="112" alt="Account Native Icon" />
+</p>
+
+<p align="center">
+  <strong>Native, offline-first password manager for Apple Silicon macOS (SwiftUI + Argon2id + AES-256-GCM).</strong><br/>
+  面向 Apple Silicon 的原生离线密码管理器：独立加密密码库、拖拽排序、零遥测、支持 Chrome/Edge 填充与加密 WebDAV 备份。
+</p>
+
+<p align="center">
+  <strong>简体中文</strong> · <a href="README.en.md">English</a> · <a href="docs/SECURITY.md">安全设计</a> · <a href="docs/RELEASE.md">构建与发布</a>
+</p>
+
+一个面向 Apple Silicon 的原生离线密码管理器。保留账号表整理、拖拽排序与浏览器 CSV 迁移，把个人、工作等身份放进独立加密密码库。联网只发生在你主动获取官网图标、测试 WebDAV 或操作远程备份时。
 
 > 纯原生 SwiftUI + CryptoKit + Argon2id 实现，零第三方云服务依赖、零遥测。当前发布为本机临时签名构建，尚未进行 Apple Developer ID 公证或独立第三方安全审计。
 
