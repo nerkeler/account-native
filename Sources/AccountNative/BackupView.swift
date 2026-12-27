@@ -8,14 +8,37 @@ struct BackupView: View {
     @State var appPass = ""
     @State var working = false
     @State var message = ""
+    @State var isError = false
     @State var remote: [RemoteBackup] = []
     @State var clean = false
 
     var body: some View {
-        SheetFrame(title: "手动加密备份", icon: "externaldrive.badge.timemachine", subtitle: "独立口令本地加密 · 仅主动操作时联网", width: 620, idealHeight: 650) {
-            ElevatedCard(padding: 18) {
-                VStack(alignment: .leading, spacing: 14) {
-                    Label("本地加密备份", systemImage: "internaldrive.fill").font(.headline)
+        SheetFrame(title: "手动加密备份", icon: "externaldrive.badge.timemachine", subtitle: "独立口令本地加密 · 仅主动操作时联网", width: 640, idealHeight: 740) {
+            if working || !message.isEmpty {
+                HStack(spacing: 10) {
+                    if working {
+                        ProgressView().controlSize(.small)
+                        Text("正在与服务器通信，请稍候…").font(.callout.weight(.medium))
+                    } else {
+                        Image(systemName: isError ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                            .foregroundStyle(isError ? Color.orange : Theme.accent)
+                        Text(message)
+                            .font(.callout.weight(.medium))
+                            .foregroundStyle(isError ? Color.orange : Theme.accent)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+                .background((isError ? Color.orange : Theme.accent).opacity(0.10), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder((isError ? Color.orange : Theme.accent).opacity(0.30), lineWidth: 1))
+            }
+
+            ElevatedCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
+                    Label("本地加密备份（同时用于云端备份加密）", systemImage: "internaldrive.fill").font(.headline)
                     HStack(spacing: 12) {
                         PeekSecureField(title: "备份口令", hint: "至少 8 位含字母数字", placeholder: "输入备份口令", text: $backupPass)
                         PeekSecureField(title: "确认备份口令", placeholder: "再次输入口令", text: $confirm)
@@ -31,25 +54,25 @@ struct BackupView: View {
                 }
             }
 
-            ElevatedCard(padding: 18) {
-                VStack(alignment: .leading, spacing: 14) {
+            ElevatedCard(padding: 16) {
+                VStack(alignment: .leading, spacing: 12) {
                     Label("坚果云 / WebDAV", systemImage: "icloud.and.arrow.up.fill").font(.headline)
 
                     LabeledField(title: "WebDAV 服务器地址") {
                         TextField("https://dav.jianguoyun.com/dav/", text: $model.dav.endpoint)
                             .textFieldStyle(.plain)
-                            .padding(.horizontal, 10).padding(.vertical, 8)
+                            .padding(.horizontal, 10).padding(.vertical, 7)
                             .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+                            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                     }
 
                     HStack(spacing: 12) {
                         LabeledField(title: "坚果云账号") {
                             TextField("邮箱账号", text: $model.dav.username)
                                 .textFieldStyle(.plain)
-                                .padding(.horizontal, 10).padding(.vertical, 8)
+                                .padding(.horizontal, 10).padding(.vertical, 7)
                                 .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                         }
                         PeekSecureField(title: "第三方应用密码", hint: "仅本次使用", placeholder: "粘贴应用密码", text: $appPass)
                     }
@@ -58,60 +81,87 @@ struct BackupView: View {
                         LabeledField(title: "专用备份目录", hint: "建议按身份独立") {
                             TextField("AccountNative", text: $model.dav.folder)
                                 .textFieldStyle(.plain)
-                                .padding(.horizontal, 10).padding(.vertical, 8)
+                                .padding(.horizontal, 10).padding(.vertical, 7)
                                 .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+                                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
                         }
                         LabeledField(title: "历史版本保留数") {
                             Stepper("保留最近 \(model.dav.keep) 个版本", value: $model.dav.keep, in: 1...100)
-                                .padding(.vertical, 6)
+                                .padding(.vertical, 5)
                         }
                     }
 
                     Toggle("上传校验成功后，清理此目录超出保留数的旧备份", isOn: $clean)
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("应用密码与备份口令仅用于本次操作，不会写入配置文件。")
-                        .font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
 
                     HStack(spacing: 8) {
-                        Button("保存配置") { model.saveConfig() }.buttonStyle(SecondaryPillButtonStyle(compact: true))
-                        Button("测试连接") { task { try await client.test(); message = "连接成功，可手动上传。" } }.buttonStyle(SecondaryPillButtonStyle(compact: true))
-                        Button("查看版本") { task { remote = try await client.list(); message = "找到 \(remote.count) 个远程版本。" } }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("保存配置") {
+                            model.saveConfig()
+                            isError = false
+                            message = "坚果云配置已保存（应用密码不会写入磁盘）。"
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("测试连接") {
+                            task {
+                                guard !appPass.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                                    throw VaultError.invalid("请先填入坚果云第三方应用密码再测试连接。")
+                                }
+                                try await client.test()
+                                isError = false
+                                message = "WebDAV 连接成功，可以查看远程版本或加密上传。"
+                            }
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Button("查看版本") {
+                            task {
+                                guard !appPass.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                                    throw VaultError.invalid("请先填入坚果云第三方应用密码再查看远程版本。")
+                                }
+                                remote = try await client.list()
+                                isError = false
+                                message = remote.isEmpty ? "远程目录暂无备份（首次上传时会自动创建目录）。" : "找到 \(remote.count) 个远程加密备份。"
+                            }
+                        }.buttonStyle(SecondaryPillButtonStyle(compact: true))
                         Spacer()
                         Button { upload() } label: { Label("加密并上传", systemImage: "icloud.and.arrow.up") }
                             .buttonStyle(PrimaryPillButtonStyle(compact: true))
-                            .disabled(!ready || appPass.isEmpty)
+                            .disabled(!ready || appPass.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    }
+
+                    if !ready {
+                        Text("提示：执行「保存到本地」或「加密并上传」前，请先在上方输入并确认至少 8 位（含字母和数字）的备份口令。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
                     if !remote.isEmpty {
                         Divider()
-                        VStack(spacing: 6) {
-                            ForEach(remote) { item in
-                                HStack {
-                                    Text(item.name).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
-                                    Spacer()
-                                    Button("下载恢复") {
-                                        task {
-                                            let data = try await client.download(item.name)
-                                            let dir = model.root.appendingPathComponent("Downloads")
-                                            let file = dir.appendingPathComponent(item.name)
-                                            try Vault.atomicWrite(data, to: file)
-                                            model.restore(file)
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("远程加密备份（\(remote.count) 个）").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                            ScrollView {
+                                VStack(spacing: 6) {
+                                    ForEach(remote) { item in
+                                        HStack {
+                                            Text(item.name).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
+                                            Spacer()
+                                            Button("下载恢复") {
+                                                task {
+                                                    let data = try await client.download(item.name)
+                                                    let dir = model.root.appendingPathComponent("Downloads")
+                                                    let file = dir.appendingPathComponent(item.name)
+                                                    try Vault.atomicWrite(data, to: file)
+                                                    model.restore(file)
+                                                }
+                                            }.buttonStyle(SecondaryPillButtonStyle(compact: true))
                                         }
-                                    }.buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                        .padding(.horizontal, 10).padding(.vertical, 6)
+                                        .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                    }
                                 }
                             }
+                            .frame(maxHeight: 130)
                         }
                     }
                 }
-            }
-
-            if working { HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在处理，请勿关闭…").font(.callout) } }
-            if !message.isEmpty {
-                Text(message).font(.caption).foregroundStyle(Theme.accent)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .textSelection(.enabled)
             }
         }
         .disabled(working)
@@ -130,6 +180,7 @@ struct BackupView: View {
         let pass = backupPass
         model.run({ try vault.backup(password: pass) }, done: { data in
             model.perform { try Vault.atomicWrite(data, to: url); model.lastBackup = Date() }
+            isError = false
             message = "加密备份已保存。请用恢复流程验证口令，并单独保存口令。"
         })
     }
@@ -141,14 +192,27 @@ struct BackupView: View {
             let data = try await Task.detached { try vault.backup(password: pass) }.value
             let service = client
             let backupPrefix = prefix
-            try await service.upload(data, name: name()); model.lastBackup = Date(); message = "上传并下载校验成功。"
-            if clean { try await service.prune(prefix: backupPrefix); message += "已按配置清理旧版本。" }
+            try await service.upload(data, name: name())
+            model.lastBackup = Date()
+            isError = false
+            message = "上传并下载校验成功。"
+            if clean {
+                try await service.prune(prefix: backupPrefix)
+                message += "已按配置清理旧版本。"
+            }
             remote = try await service.list()
         }
     }
 
     func task(_ operation: @escaping () async throws -> Void) {
-        guard !working else { return }; working = true
-        Task { defer { working = false }; do { try await operation() } catch { message = error.localizedDescription } }
+        guard !working else { return }
+        working = true
+        message = ""
+        isError = false
+        Task {
+            defer { working = false }
+            do { try await operation() }
+            catch { isError = true; message = error.localizedDescription }
+        }
     }
 }

@@ -21,7 +21,7 @@ final class FakeDAV {
         case "DELETE": files.removeValue(forKey:name); status = 204
         case "PROPFIND":
             status = 207
-            data = Data(("<?xml version='1.0'?><d:multistatus xmlns:d='DAV:'>" + files.keys.map { "<d:response><d:href>/dav/backups/\($0)</d:href></d:response>" }.joined() + "</d:multistatus>").utf8)
+            data = Data(("<?xml version='1.0'?><D:multistatus xmlns:D='DAV:'>" + files.keys.map { "<D:response><D:href>\n  /dav/backups/\($0)\n</D:href></D:response>" }.joined() + "</D:multistatus>").utf8)
         default: preconditionFailure("Unexpected method")
         }
         return (data,HTTPURLResponse(url:request.url!,statusCode:status,httpVersion:"HTTP/1.1",headerFields:[:])!)

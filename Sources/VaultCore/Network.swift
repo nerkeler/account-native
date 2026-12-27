@@ -151,9 +151,11 @@ public struct DAVConfig: Codable {
     public var keep = 10
     public init() {}
     public func directory() throws -> URL {
-        guard let base = URL(string: endpoint), base.scheme?.lowercased() == "https", base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else { throw VaultError.invalid("WebDAV 地址必须是无内嵌凭据的 HTTPS 地址。") }
-        guard !folder.isEmpty, !folder.contains("/"), folder != ".", folder != ".." else { throw VaultError.invalid("备份目录应为单个文件夹名称。") }
-        return base.appendingPathComponent(folder, isDirectory: true)
+        let ep = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
+        let dirName = folder.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let base = URL(string: ep), base.scheme?.lowercased() == "https", base.host != nil, base.user == nil, base.password == nil, base.query == nil, base.fragment == nil else { throw VaultError.invalid("WebDAV 地址必须是无内嵌凭据的 HTTPS 地址。") }
+        guard !dirName.isEmpty, !dirName.contains("/"), dirName != ".", dirName != ".." else { throw VaultError.invalid("备份目录应为单个文件夹名称。") }
+        return base.appendingPathComponent(dirName, isDirectory: true)
     }
 }
 public struct RemoteBackup: Identifiable { public var id: String { name }; public var name: String }
@@ -165,36 +167,64 @@ public struct WebDAV {
     public init(config: DAVConfig, password: String, transport: @escaping Transport = { try await HTTP.request($0, limit: $1) }) { self.config = config; self.password = password; self.transport = transport }
     private func request(_ method: String, url: URL, body: Data? = nil) -> URLRequest {
         var req = URLRequest(url: url); req.httpMethod = method; req.httpBody = body
-        req.setValue("Basic " + Data("\(config.username):\(password)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
+        let user = config.username.trimmingCharacters(in: .whitespacesAndNewlines)
+        let pass = password.trimmingCharacters(in: .whitespacesAndNewlines)
+        req.setValue("Basic " + Data("\(user):\(pass)".utf8).base64EncodedString(), forHTTPHeaderField: "Authorization")
         return req
     }
+    private static func statusMessage(_ action: String, code: Int) -> String {
+        switch code {
+        case 401: return "\(action)失败（HTTP 401）：认证未通过，请检查账号与第三方应用密码（注意不是网页登录密码）。"
+        case 403: return "\(action)失败（HTTP 403）：无权访问该目录，请检查第三方应用权限或更换专用目录名。"
+        default: return "\(action)失败（HTTP \(code)）。请检查服务器地址、应用密码及网络连接。"
+        }
+    }
     public func test() async throws {
-        var req = request("PROPFIND", url: try config.directory()); req.setValue("0", forHTTPHeaderField: "Depth")
-        let (_, response) = try await transport(req,  1024 * 1024)
-        guard [200,207,404].contains(response.statusCode) else { throw VaultError.invalid("WebDAV 连接失败（HTTP \(response.statusCode)）。请检查应用密码及目录权限。") }
+        var req = request("PROPFIND", url: try config.directory())
+        req.setValue("0", forHTTPHeaderField: "Depth")
+        req.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        let (_, response) = try await transport(req, 1024 * 1024)
+        guard [200, 207, 404].contains(response.statusCode) else {
+            throw VaultError.invalid(Self.statusMessage("WebDAV 连接", code: response.statusCode))
+        }
     }
     public func upload(_ data: Data, name: String) async throws {
         guard Self.validName(name) else { throw VaultError.invalid("备份文件名无效。") }
         let dir = try config.directory()
-        let (_, mk) = try await transport(request("MKCOL", url: dir),  1024 * 1024)
-        guard [200,201,405].contains(mk.statusCode) else { throw VaultError.invalid("无法创建备份目录（HTTP \(mk.statusCode)）。") }
+        let (_, mk) = try await transport(request("MKCOL", url: dir), 1024 * 1024)
+        guard [200, 201, 204, 405].contains(mk.statusCode) else {
+            throw VaultError.invalid(Self.statusMessage("创建备份目录", code: mk.statusCode))
+        }
         var req = request("PUT", url: dir.appendingPathComponent(name), body: data)
         req.setValue("*", forHTTPHeaderField: "If-None-Match")
         req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
-        let (_, result) = try await transport(req,  1024 * 1024)
-        guard [200,201,204].contains(result.statusCode) else { throw VaultError.invalid("上传失败（HTTP \(result.statusCode)）。") }
+        var (_, result) = try await transport(req, 1024 * 1024)
+        if [412, 501].contains(result.statusCode) {
+            var retry = request("PUT", url: dir.appendingPathComponent(name), body: data)
+            retry.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+            (_, result) = try await transport(retry, 1024 * 1024)
+        }
+        guard [200, 201, 204].contains(result.statusCode) else {
+            throw VaultError.invalid(Self.statusMessage("上传备份", code: result.statusCode))
+        }
         let downloaded = try await download(name)
         guard SHA256.hash(data: downloaded) == SHA256.hash(data: data) else { throw VaultError.invalid("远程备份校验失败；未清理旧版本。") }
     }
     public func download(_ name: String) async throws -> Data {
         guard Self.validName(name) else { throw VaultError.invalid("备份文件名无效。") }
-        let (data, response) = try await transport(request("GET", url: try config.directory().appendingPathComponent(name)),  64 * 1024 * 1024)
-        guard response.statusCode == 200 else { throw VaultError.invalid("下载失败（HTTP \(response.statusCode)）。") }; return data
+        let (data, response) = try await transport(request("GET", url: try config.directory().appendingPathComponent(name)), 64 * 1024 * 1024)
+        guard response.statusCode == 200 else { throw VaultError.invalid(Self.statusMessage("下载备份", code: response.statusCode)) }
+        return data
     }
     public func list() async throws -> [RemoteBackup] {
-        var req = request("PROPFIND", url: try config.directory()); req.setValue("1", forHTTPHeaderField: "Depth")
-        let (data, response) = try await transport(req,  2 * 1024 * 1024)
-        guard response.statusCode == 207 else { throw VaultError.invalid("无法列出备份（HTTP \(response.statusCode)）。") }
+        var req = request("PROPFIND", url: try config.directory())
+        req.setValue("1", forHTTPHeaderField: "Depth")
+        req.setValue("application/xml; charset=utf-8", forHTTPHeaderField: "Content-Type")
+        let (data, response) = try await transport(req, 2 * 1024 * 1024)
+        if response.statusCode == 404 { return [] }
+        guard [200, 207].contains(response.statusCode) else {
+            throw VaultError.invalid(Self.statusMessage("列出远程备份", code: response.statusCode))
+        }
         let delegate = DAVParser(); let parser = XMLParser(data: data)
         parser.shouldProcessNamespaces = true; parser.shouldResolveExternalEntities = false; parser.delegate = delegate
         guard parser.parse() else { throw VaultError.invalid("备份列表格式无效。") }
@@ -213,7 +243,17 @@ public struct WebDAV {
 }
 private final class DAVParser: NSObject, XMLParserDelegate {
     var names: [String] = [], href = "", inside = false
-    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String]) { if elementName == "href" { inside = true; href = "" } }
+    func parser(_ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?, qualifiedName qName: String?, attributes attributeDict: [String : String]) {
+        if elementName.lowercased() == "href" || (qName?.lowercased().hasSuffix(":href") == true) { inside = true; href = "" }
+    }
     func parser(_ parser: XMLParser, foundCharacters string: String) { if inside { href += string } }
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) { if elementName == "href" { inside = false; names.append((href.removingPercentEncoding ?? href).components(separatedBy: "/").last ?? "") } }
+    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+        if elementName.lowercased() == "href" || (qName?.lowercased().hasSuffix(":href") == true) {
+            inside = false
+            let cleaned = (href.removingPercentEncoding ?? href).trimmingCharacters(in: .whitespacesAndNewlines)
+            if let last = cleaned.split(separator: "/").last {
+                names.append(String(last))
+            }
+        }
+    }
 }
