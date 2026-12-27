@@ -354,26 +354,14 @@ struct SplitWorkspaceView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Traffic-light aligned top row with compact collapse toggle
-            HStack {
-                Spacer()
-                Button {
-                    model.sidebarCollapsed = true
-                } label: {
-                    Image(systemName: "sidebar.left")
-                }
-                .buttonStyle(IconActionButtonStyle())
-                .help("折叠侧边栏 (⌥⌘S)")
-            }
-            .frame(height: 36)
-            .padding(.horizontal, 10)
+            // Natural traffic-light clearance
+            Spacer().frame(height: 34)
 
             // Interactive Vault Identity Profile Card
             VaultProfileCard(name: model.vault?.name ?? "密码库", profile: model.profile) {
                 model.sheet = .profile
             }
             .padding(.horizontal, 12)
-            .padding(.top, 2)
             .padding(.bottom, 14)
 
             ScrollView {
@@ -413,11 +401,19 @@ struct SplitWorkspaceView: View {
 
             Spacer(minLength: 8)
 
-            VStack(spacing: 8) {
+            HStack(spacing: 8) {
                 Button { model.lock() } label: {
                     Label("锁定 / 切换身份", systemImage: "lock.fill")
                 }
                 .buttonStyle(SecondaryPillButtonStyle(fullWidth: true, compact: true))
+
+                Button {
+                    model.sidebarCollapsed = true
+                } label: {
+                    Image(systemName: "sidebar.left")
+                }
+                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                .help("折叠侧边栏 (⌥⌘S)")
             }
             .padding(14)
         }
@@ -425,18 +421,8 @@ struct SplitWorkspaceView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
-            // Compact unified header (aligns cleanly with macOS traffic lights when sidebar is collapsed)
-            HStack(alignment: .center, spacing: 6) {
-                if model.sidebarCollapsed {
-                    Spacer().frame(width: 66)
-                    Button {
-                        model.sidebarCollapsed = false
-                    } label: {
-                        Image(systemName: "sidebar.left")
-                    }
-                    .buttonStyle(IconActionButtonStyle())
-                    .help("展开侧边栏 (⌥⌘S)")
-                }
+            // Compact header: title stays cleanly on the left; all utility icons grouped on the right
+            HStack(alignment: .center, spacing: 5) {
                 Text(model.collection)
                     .font(.system(size: 16, weight: .bold))
                     .lineLimit(1)
@@ -447,6 +433,16 @@ struct SplitWorkspaceView: View {
                     .padding(.horizontal, 7).padding(.vertical, 2)
                     .background(Theme.accent.opacity(0.12), in: Capsule())
                 Spacer(minLength: 4)
+
+                if model.sidebarCollapsed {
+                    Button {
+                        model.sidebarCollapsed = false
+                    } label: {
+                        Image(systemName: "sidebar.left")
+                    }
+                    .buttonStyle(IconActionButtonStyle())
+                    .help("展开侧边栏 (⌥⌘S)")
+                }
 
                 Menu {
                     Button("导入 CSV 文件…") { model.pickImport() }
@@ -486,7 +482,7 @@ struct SplitWorkspaceView: View {
             }
             .frame(height: 36)
             .padding(.horizontal, 12)
-            .padding(.top, 2)
+            .padding(.top, model.sidebarCollapsed ? 30 : 8)
             .padding(.bottom, 6)
 
             ModernSearchField(placeholder: "搜索网站、账号、标签或备注", text: $model.query)
