@@ -33,6 +33,23 @@ enum Theme {
     static let cardBackground = surface
     static let cardBorder = border
 
+    // 100% opaque high-contrast ink colors (prevents macOS alpha-text blur)
+    static let textPrimary = Color(nsColor: .labelColor)
+    static let textSecondary = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedRed: 0.68, green: 0.72, blue: 0.76, alpha: 1)
+            : NSColor(calibratedRed: 0.34, green: 0.38, blue: 0.42, alpha: 1)
+    })
+    static let textMuted = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedRed: 0.52, green: 0.56, blue: 0.60, alpha: 1)
+            : NSColor(calibratedRed: 0.48, green: 0.52, blue: 0.56, alpha: 1)
+    })
+
+    static func font(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
+        .custom("PingFang SC", size: size).weight(weight)
+    }
+
     static let heroTop = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
             ? NSColor(calibratedRed: 0.06, green: 0.13, blue: 0.12, alpha: 1)

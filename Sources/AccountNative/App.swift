@@ -420,7 +420,7 @@ struct SplitWorkspaceView: View {
                 .help("切换外观：当前「\(model.appearance.label)」")
 
                 Button {
-                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = true }
+                    withAnimation(.easeOut(duration: 0.18)) { model.sidebarCollapsed = true }
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
@@ -448,7 +448,7 @@ struct SplitWorkspaceView: View {
 
                 if model.sidebarCollapsed {
                     Button {
-                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = false }
+                        withAnimation(.easeOut(duration: 0.18)) { model.sidebarCollapsed = false }
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
@@ -532,46 +532,47 @@ struct SplitWorkspaceView: View {
                 .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
-                    LazyVStack(spacing: 4) {
-                        ForEach(model.filtered) { entry in
-                            AccountRowView(
-                                entry: entry,
-                                isSelected: model.selected == entry.id,
-                                isDropTarget: dropTargetID == entry.id && draggingID != entry.id,
-                                onSelect: { model.selected = entry.id },
-                                onDoubleClick: { if !entry.deleted { model.edit(entry) } },
-                                onCopyUser: { model.copy(entry.username) },
-                                onCopyPass: { model.perform { model.copy(try model.password(entry)) } }
-                            )
-                            .onDrag {
-                                draggingID = entry.id
-                                return NSItemProvider(object: entry.id.uuidString as NSString)
-                            }
-                            .onDrop(of: [.text], delegate: AccountDropDelegate(
-                                targetID: entry.id,
-                                draggingID: $draggingID,
-                                dropTargetID: $dropTargetID,
-                                onCommit: { sourceID, targetID in
-                                    model.reorder(source: sourceID, target: targetID)
-                                }
-                            ))
-                            .contextMenu {
-                                Button("复制账号") { model.copy(entry.username) }.disabled(entry.username.isEmpty)
-                                Button("复制密码") { model.perform { model.copy(try model.password(entry)) } }
-                                Divider()
-                                Button("编辑") { model.edit(entry) }
-                                Button(entry.favorite ? "取消收藏" : "收藏") { model.toggleFavorite(entry) }
-                                Button("打开官网") { if let url = Site.url(entry.url) { NSWorkspace.shared.open(url) } }.disabled(Site.url(entry.url) == nil)
-                                Divider()
-                                Button(entry.deleted ? "恢复" : "移入回收站") { model.trash(entry) }
-                            }
+                List {
+                    ForEach(model.filtered) { entry in
+                        AccountRowView(
+                            entry: entry,
+                            isSelected: model.selected == entry.id,
+                            isDropTarget: dropTargetID == entry.id && draggingID != entry.id,
+                            onSelect: { model.selected = entry.id },
+                            onDoubleClick: { if !entry.deleted { model.edit(entry) } },
+                            onCopyUser: { model.copy(entry.username) },
+                            onCopyPass: { model.perform { model.copy(try model.password(entry)) } }
+                        )
+                        .onDrag {
+                            draggingID = entry.id
+                            return NSItemProvider(object: entry.id.uuidString as NSString)
                         }
+                        .onDrop(of: [.text], delegate: AccountDropDelegate(
+                            targetID: entry.id,
+                            draggingID: $draggingID,
+                            dropTargetID: $dropTargetID,
+                            onCommit: { sourceID, targetID in
+                                model.reorder(source: sourceID, target: targetID)
+                            }
+                        ))
+                        .contextMenu {
+                            Button("复制账号") { model.copy(entry.username) }.disabled(entry.username.isEmpty)
+                            Button("复制密码") { model.perform { model.copy(try model.password(entry)) } }
+                            Divider()
+                            Button("编辑") { model.edit(entry) }
+                            Button(entry.favorite ? "取消收藏" : "收藏") { model.toggleFavorite(entry) }
+                            Button("打开官网") { if let url = Site.url(entry.url) { NSWorkspace.shared.open(url) } }.disabled(Site.url(entry.url) == nil)
+                            Divider()
+                            Button(entry.deleted ? "恢复" : "移入回收站") { model.trash(entry) }
+                        }
+                        .listRowInsets(EdgeInsets(top: 2, leading: 10, bottom: 2, trailing: 10))
+                        .listRowSeparator(.hidden)
+                        .listRowBackground(Color.clear)
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
                 }
-                .scrollIndicators(.automatic)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .environment(\.defaultMinListRowHeight, 54)
             }
         }
     }
@@ -744,8 +745,8 @@ struct AccountRowView: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
                     Text(entry.title)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Color.primary)
+                        .font(Theme.font(14, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
                         .lineLimit(1)
                     if entry.favorite {
                         Image(systemName: "star.fill")
@@ -754,8 +755,8 @@ struct AccountRowView: View {
                     }
                 }
                 Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
-                    .font(.system(size: 12, weight: .regular))
-                    .foregroundStyle(Color.primary.opacity(0.68))
+                    .font(Theme.font(12, weight: .regular))
+                    .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
@@ -772,8 +773,8 @@ struct AccountRowView: View {
                 }
             } else if let host = Site.url(entry.url)?.host {
                 Text(host)
-                    .font(.system(size: 11, weight: .regular))
-                    .foregroundStyle(Color.primary.opacity(0.48))
+                    .font(Theme.font(11, weight: .regular))
+                    .foregroundStyle(Theme.textMuted)
                     .lineLimit(1)
                     .frame(maxWidth: 104, alignment: .trailing)
             }
