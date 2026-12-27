@@ -5,8 +5,14 @@ import CryptoKit
 import VaultCore
 
 @MainActor enum IntegrationSetup {
-    static let browsers = ["Chrome", "Edge"]
-    static func browserPath(_ browser: String) -> String { browser == "Edge" ? "/Applications/Microsoft Edge.app" : "/Applications/Google Chrome.app" }
+    static let browsers = ["Safari", "Chrome", "Edge"]
+    static func browserPath(_ browser: String) -> String {
+        switch browser {
+        case "Safari": return "/Applications/Safari.app"
+        case "Edge": return "/Applications/Microsoft Edge.app"
+        default: return "/Applications/Google Chrome.app"
+        }
+    }
     static func extensionID(_ source: URL) throws -> String {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf:source.appendingPathComponent("manifest.json"))) as? [String:Any]
         guard let string = object?["key"] as? String, let key = Data(base64Encoded:string) else { throw VaultError.invalid("扩展公钥缺失，请重新构建应用。") }
@@ -32,6 +38,10 @@ import VaultCore
     }
     static func openBrowser(_ browser:String) {
         let app = URL(fileURLWithPath:browserPath(browser))
+        if browser == "Safari" {
+            NSWorkspace.shared.openApplication(at: app, configuration: NSWorkspace.OpenConfiguration())
+            return
+        }
         let url = URL(string:browser == "Edge" ? "edge://extensions/" : "chrome://extensions/")!
         NSWorkspace.shared.open([url],withApplicationAt:app,configuration:NSWorkspace.OpenConfiguration())
     }
@@ -62,9 +72,9 @@ struct IntegrationView: View {
     @State private var trusted = false
     @State private var touchEnabled = false
     @State private var message = ""
-    @State private var selectedBrowser = "Chrome"
+    @State private var selectedBrowser = "Safari"
     var body: some View {
-        SheetFrame(title: "连接与权限", icon: "puzzlepiece.extension.fill", subtitle: "Touch ID、系统辅助功能与 Chrome / Edge 扩展", idealHeight: 620) {
+        SheetFrame(title: "连接与权限", icon: "puzzlepiece.extension.fill", subtitle: "Touch ID、系统辅助功能与 Safari / Chrome / Edge 集成", idealHeight: 650) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
@@ -107,25 +117,42 @@ struct IntegrationView: View {
 
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 12) {
-                    Label("Chrome / Edge 浏览器扩展", systemImage: "puzzlepiece.extension").font(.headline)
-                    Text("Chrome 与 Edge 共用同一扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。").font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Label("浏览器集成（Safari / Chrome / Edge）", systemImage: "puzzlepiece.extension").font(.headline)
                     Picker("浏览器", selection: $selectedBrowser) { ForEach(IntegrationSetup.browsers, id: \.self) { Text($0).tag($0) } }.pickerStyle(.segmented).labelsHidden()
-                    HStack(spacing: 8) {
-                        Button("配置并显示扩展文件夹") {
-                            model.perform {
-                                guard FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)) else {
-                                    throw VaultError.invalid("未检测到 \(selectedBrowser)，请先安装浏览器。")
+
+                    if selectedBrowser == "Safari" {
+                        Text("Safari 原生自动填充扩展（Credential Provider / .appex）需要完整 Xcode 与 Apple Developer ID 签名公证。当前版本推荐直接在 Safari 登录页按 ⌃⌥Space 唤起全局快速查找，一键填充或复制密码。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button("打开辅助功能设置") { IntegrationSetup.accessibilitySettings() }
+                                .buttonStyle(PrimaryPillButtonStyle(compact: true))
+                            Button("打开 Safari") { IntegrationSetup.openBrowser("Safari") }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        }
+                    } else {
+                        Text("Chrome 与 Edge 共用同一 MV3 扩展。分别配置本机通信后，在浏览器开启开发者模式并加载扩展文件夹。")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HStack(spacing: 8) {
+                            Button("配置并显示扩展文件夹") {
+                                model.perform {
+                                    guard FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)) else {
+                                        throw VaultError.invalid("未检测到 \(selectedBrowser)，请先安装浏览器。")
+                                    }
+                                    let directory = try IntegrationSetup.install(selectedBrowser, root: model.root)
+                                    NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory.path)
+                                    message = "本机通信已配置。扩展目录：\(directory.path)"
                                 }
-                                let directory = try IntegrationSetup.install(selectedBrowser, root: model.root)
-                                NSWorkspace.shared.selectFile(nil, inFileViewerRootedAtPath: directory.path)
-                                message = "本机通信已配置。扩展目录：\(directory.path)"
-                            }
-                        }.buttonStyle(PrimaryPillButtonStyle(compact: true))
-                        Button("打开扩展管理页") { IntegrationSetup.openBrowser(selectedBrowser) }
-                            .buttonStyle(SecondaryPillButtonStyle(compact: true))
-                            .disabled(!FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)))
+                            }.buttonStyle(PrimaryPillButtonStyle(compact: true))
+                            Button("打开扩展管理页") { IntegrationSetup.openBrowser(selectedBrowser) }
+                                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                                .disabled(!FileManager.default.fileExists(atPath: IntegrationSetup.browserPath(selectedBrowser)))
+                        }
+                        Toggle("允许当前会话的浏览器填充请求", isOn: $model.enableBridge).toggleStyle(.switch)
                     }
-                    Toggle("允许当前会话的浏览器填充请求", isOn: $model.enableBridge).toggleStyle(.switch)
                 }
             }
 

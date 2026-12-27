@@ -309,11 +309,12 @@ struct SplitWorkspaceView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 0) {
-                // Column 1: Collapsible Sleek Custom Sidebar
+                // Column 1: Smooth Collapsible Sidebar
                 if !model.sidebarCollapsed {
                     sidebarColumn
                         .frame(width: 224)
                         .background(Theme.surfaceSubtle)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider()
                 }
 
@@ -329,6 +330,7 @@ struct SplitWorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.canvas)
             }
+            .animation(.spring(response: 0.28, dampingFraction: 0.88), value: model.sidebarCollapsed)
 
             // Minimal refined bottom bar
             Divider()
@@ -408,7 +410,7 @@ struct SplitWorkspaceView: View {
                 .buttonStyle(SecondaryPillButtonStyle(fullWidth: true, compact: true))
 
                 Button {
-                    model.sidebarCollapsed = true
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = true }
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
@@ -436,7 +438,7 @@ struct SplitWorkspaceView: View {
 
                 if model.sidebarCollapsed {
                     Button {
-                        model.sidebarCollapsed = false
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = false }
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
@@ -793,6 +795,8 @@ struct AccountRowView: View {
                 onDoubleClick()
             }
         }
+        .animation(.easeOut(duration: 0.14), value: hovered)
+        .animation(.easeOut(duration: 0.14), value: isSelected)
         .onHover { hovered = $0 }
     }
 }
@@ -834,6 +838,7 @@ struct DetailView: View {
     @State private var historyExpanded = false
     @State private var copied: String?
     @State private var starPop = false
+    @State private var appeared = false
 
     var body: some View {
         ScrollView {
@@ -1058,8 +1063,13 @@ struct DetailView: View {
             .padding(.horizontal, 30)
             .padding(.top, 22)
             .padding(.bottom, 28)
+            .opacity(appeared ? 1 : 0)
+            .offset(y: appeared ? 0 : 6)
         }
-        .onDisappear { revealed = nil; history = [] }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.18)) { appeared = true }
+        }
+        .onDisappear { appeared = false; revealed = nil; history = [] }
         .onChange(of: historyExpanded) { _, expanded in if !expanded { history = [] } }
         .task(id: revealed) {
             guard revealed != nil else { return }

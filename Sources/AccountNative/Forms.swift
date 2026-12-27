@@ -324,14 +324,16 @@ struct EditView: View {
 struct GeneratorView: View {
     @EnvironmentObject var model: AppModel
     @State var value = ""
-    @State var length = 20.0
+    @State var length: Int = 18
+    @State var lengthText: String = "18"
     @State var upper = true
     @State var lower = true
     @State var digits = true
     @State var symbols = true
+    private let presets = [12, 16, 18, 24, 32]
 
     var body: some View {
-        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 排除易混淆字符", idealHeight: 430) {
+        SheetFrame(title: "密码生成器", icon: "wand.and.stars", subtitle: "系统安全随机源 · 默认 18 位 · 排除易混淆字符", idealHeight: 500) {
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(value)
@@ -339,10 +341,12 @@ struct GeneratorView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .multilineTextAlignment(.center)
                         .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, minHeight: 64, alignment: .center)
+                        .frame(maxWidth: .infinity, minHeight: 62, alignment: .center)
                         .padding(14)
                         .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 0.9))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+                        .contentTransition(.opacity)
+                        .animation(.easeInOut(duration: 0.14), value: value)
 
                     if !value.isEmpty { StrengthMeterView(password: value) }
                 }
@@ -350,17 +354,63 @@ struct GeneratorView: View {
 
             ElevatedCard(padding: 18) {
                 VStack(alignment: .leading, spacing: 14) {
-                    HStack {
-                        Text("密码长度").font(.callout.weight(.medium))
+                    HStack(spacing: 10) {
+                        Text("密码位数").font(.callout.weight(.semibold))
                         Spacer()
-                        Text("\(Int(length)) 位")
-                            .font(.callout.weight(.semibold).monospacedDigit())
-                            .foregroundStyle(Theme.accent)
-                            .padding(.horizontal, 10).padding(.vertical, 3)
-                            .background(Theme.accent.opacity(0.12), in: Capsule())
+                        HStack(spacing: 6) {
+                            TextField("18", text: $lengthText)
+                                .textFieldStyle(.plain)
+                                .font(.callout.weight(.semibold).monospacedDigit())
+                                .multilineTextAlignment(.center)
+                                .frame(width: 48)
+                                .padding(.horizontal, 6).padding(.vertical, 5)
+                                .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+                                .onSubmit { applyTextLength() }
+                                .onChange(of: lengthText) { _, newValue in
+                                    let digitsOnly = newValue.filter(\.isNumber)
+                                    if digitsOnly != newValue { lengthText = digitsOnly }
+                                    if let parsed = Int(digitsOnly), (8...128).contains(parsed), parsed != length {
+                                        length = parsed
+                                        generate()
+                                    }
+                                }
+                            Stepper("", value: Binding(
+                                get: { length },
+                                set: { setLength($0) }
+                            ), in: 8...128)
+                            .labelsHidden()
+                            Text("位").font(.caption).foregroundStyle(.secondary)
+                        }
                     }
-                    Slider(value: $length, in: 8...128, step: 1) { _ in generate() }
+
+                    HStack(spacing: 6) {
+                        Text("常用位数").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        ForEach(presets, id: \.self) { n in
+                            Button("\(n)") { setLength(n) }
+                                .font(.caption.weight(.semibold).monospacedDigit())
+                                .foregroundStyle(length == n ? .white : .primary)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
+                                .background(
+                                    length == n ? Theme.accent : Theme.surfaceSubtle,
+                                    in: Capsule()
+                                )
+                                .overlay(Capsule().strokeBorder(length == n ? Theme.accent : Theme.border, lineWidth: 1))
+                                .buttonStyle(.plain)
+                        }
+                    }
+
+                    Slider(
+                        value: Binding(
+                            get: { Double(length) },
+                            set: { setLength(Int($0.rounded())) }
+                        ),
+                        in: 8...128
+                    )
+
                     Divider()
+
                     HStack(spacing: 16) {
                         Toggle("大写 A-Z", isOn: $upper)
                         Toggle("小写 a-z", isOn: $lower)
@@ -388,9 +438,21 @@ struct GeneratorView: View {
         .onDisappear { value = "" }
     }
 
+    private func setLength(_ next: Int) {
+        let clamped = min(max(next, 8), 128)
+        length = clamped
+        lengthText = "\(clamped)"
+        generate()
+    }
+
+    private func applyTextLength() {
+        let parsed = Int(lengthText) ?? length
+        setLength(parsed)
+    }
+
     func generate() {
         guard upper || lower || digits || symbols else { value = ""; return }
-        model.perform { value = try Crypto.password(length: Int(length), upper: upper, lower: lower, digits: digits, symbols: symbols) }
+        model.perform { value = try Crypto.password(length: length, upper: upper, lower: lower, digits: digits, symbols: symbols) }
     }
 }
 
