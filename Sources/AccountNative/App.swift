@@ -315,6 +315,7 @@ struct SplitWorkspaceView: View {
                     sidebarColumn
                         .frame(width: 224)
                         .background(Theme.surfaceSubtle)
+                        .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider()
                 }
 
@@ -419,7 +420,7 @@ struct SplitWorkspaceView: View {
                 .help("切换外观：当前「\(model.appearance.label)」")
 
                 Button {
-                    model.sidebarCollapsed = true
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = true }
                 } label: {
                     Image(systemName: "sidebar.left")
                 }
@@ -447,7 +448,7 @@ struct SplitWorkspaceView: View {
 
                 if model.sidebarCollapsed {
                     Button {
-                        model.sidebarCollapsed = false
+                        withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) { model.sidebarCollapsed = false }
                     } label: {
                         Image(systemName: "sidebar.left")
                     }
