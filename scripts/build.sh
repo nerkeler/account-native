@@ -47,5 +47,13 @@ print(f'BUNDLE PASS: {size/1024/1024:.2f} MiB; no vaults, keys, or logs bundled.
 PY
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ROOT/dist/Account-Native-arm64.zip"
 ditto -c -k --keepParent "$ROOT/browser-extension" "$ROOT/dist/Account-Native-browser-extension.zip"
-( cd "$ROOT/dist" && shasum -a 256 "Account-Native-arm64.zip" "Account-Native-browser-extension.zip" > SHA256SUMS.txt )
-printf 'Built: %s\n' "$APP"
+DMG_STAGE="$ROOT/.build/dmg-stage"
+DMG="$ROOT/dist/Account-Native-arm64.dmg"
+rm -rf "$DMG_STAGE" "$DMG"
+mkdir -p "$DMG_STAGE"
+ditto "$APP" "$DMG_STAGE/Account Native.app"
+ln -s /Applications "$DMG_STAGE/Applications"
+hdiutil create -volname "Account Native" -srcfolder "$DMG_STAGE" -ov -format UDZO -imagekey zlib-level=9 "$DMG" >/dev/null
+rm -rf "$DMG_STAGE"
+( cd "$ROOT/dist" && shasum -a 256 "Account-Native-arm64.dmg" "Account-Native-arm64.zip" "Account-Native-browser-extension.zip" > SHA256SUMS.txt )
+printf 'Built: %s\nDMG:   %s\n' "$APP" "$DMG"

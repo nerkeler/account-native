@@ -23,12 +23,16 @@
 
 要求 **Apple Silicon Mac、macOS 14 或更新版本**。运行不需要 Python、Node、Homebrew 或额外数据库。
 
-1. 解压 `dist/Account-Native-arm64.zip`。
-2. 将 `Account Native.app` 放到固定位置，例如“应用程序”。
-3. 打开应用，创建密码库，并设置至少 8 位、包含字母和数字的主密码。没有默认密码。
-4. 已有数据可在解锁后，从左下角“导入”选择 CSV 或旧版数据库。
-
-本机临时签名不等于 Apple 公证。从其他机器下载的构建可能被 Gatekeeper 拦截；正式分发应按 [发布说明](docs/RELEASE.md) 使用 Developer ID 签名并公证，不建议关闭系统安全检查。
+1. 前往 [GitHub Releases](https://github.com/nerkeler/account-native/releases/latest) 下载 **`Account-Native-arm64.dmg`**。
+2. 双击打开 DMG，将 **`Account Native.app`** 拖入 **`Applications`（应用程序）** 文件夹。
+3. **首次打开说明（开源免费构建）**：由于本项目为免费开源、尚未使用付费 Apple Developer ID 证书公证，从浏览器下载后 macOS Gatekeeper 会拦截首次启动。你可以选择以下任一方式放行：
+   - **方式 A（终端一键移除下载隔离标记，推荐）**：
+     ```bash
+     xattr -cr "/Applications/Account Native.app"
+     ```
+   - **方式 B（系统设置放行）**：先双击打开一次，再前往 **系统设置 → 隐私与安全性**，在页面底部点击 **「仍要打开」**。
+   - **方式 C（本地源码编译，零拦截）**：克隆仓库后执行 `./scripts/build.sh release`，将生成的 `dist/Account Native.app` 拖入应用程序即可。
+4. 打开应用，创建独立密码库并设置至少 8 位、包含字母和数字的主密码（没有默认密码）。已有数据可在解锁后点击列表右上角 **「导入」** 图标选择 CSV 或旧版数据库。
 
 ![锁定与新建入口](docs/screenshots/locked.png)
 

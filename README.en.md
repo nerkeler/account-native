@@ -30,13 +30,25 @@
 - **Apple Silicon Mac** running **macOS 14.0+**
 - No Python, Node.js, Homebrew, or external database required to run.
 
+### Install via DMG (Recommended)
+
+1. Download **`Account-Native-arm64.dmg`** from [GitHub Releases](https://github.com/nerkeler/account-native/releases/latest).
+2. Open the DMG and drag **`Account Native.app`** into **`Applications`**.
+3. **First Launch (Unsigned Open-Source Build)**: Because this open-source release uses ad-hoc signing instead of a paid Apple Developer ID notarization, macOS Gatekeeper will block the first launch of downloaded binaries. Choose any of the following options:
+   - **Option A (Terminal — fastest)**:
+     ```bash
+     xattr -cr "/Applications/Account Native.app"
+     ```
+   - **Option B (System Settings)**: Attempt to open the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
+   - **Option C (Build locally from source — no Gatekeeper prompt)**: Run `./scripts/build.sh release` below.
+
 ### Build from Source
 
 ```bash
 ./scripts/build.sh release
 ```
 
-This compiles `AccountNative`, `AccountBridge`, and `VaultCore`, runs all 13 automated test groups, signs the bundle ad-hoc, verifies bundle integrity, and outputs `dist/Account Native.app` and `dist/Account-Native-arm64.zip`.
+This compiles `AccountNative`, `AccountBridge`, and `VaultCore`, runs all 13 automated test groups, signs the bundle ad-hoc, verifies bundle integrity, and outputs `dist/Account Native.app`, `dist/Account-Native-arm64.dmg`, and `dist/Account-Native-arm64.zip`.
 
 Move `dist/Account Native.app` to `/Applications` and launch it.
 
