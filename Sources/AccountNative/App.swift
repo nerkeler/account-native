@@ -112,6 +112,8 @@ struct UnlockView: View {
     @EnvironmentObject var model: AppModel
     @State private var password = ""
     @State private var pulse = false
+    @State private var showVaultPicker = false
+    @State private var vaultSearch = ""
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
@@ -196,24 +198,113 @@ struct UnlockView: View {
 
                 if !model.files.isEmpty {
                     ElevatedCard(padding: 22, cornerRadius: 16) {
-                        VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 14) {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("选择身份密码库").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                                Picker("密码库", selection: Binding<String>(
-                                    get: { model.selectedFile?.lastPathComponent ?? "" },
-                                    set: { name in model.selectedFile = model.files.first { $0.lastPathComponent == name } }
-                                )) {
-                                    ForEach(model.files, id: \.self) { file in
-                                        Text(model.aliases[file.lastPathComponent] ?? String(file.deletingPathExtension().lastPathComponent.prefix(8)))
-                                            .tag(file.lastPathComponent)
+                                HStack {
+                                    Text("选择身份密码库").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                                    Spacer()
+                                    if model.files.count > 1 {
+                                        Text("共 \(model.files.count) 个").font(.caption2).foregroundStyle(.secondary)
                                     }
                                 }
-                                .labelsHidden()
-                                .frame(maxWidth: .infinity)
+                                let activeFile = model.selectedFile ?? model.files.first
+                                let activeAlias = activeFile.map { model.aliases[$0.lastPathComponent] ?? String($0.deletingPathExtension().lastPathComponent.prefix(8)) } ?? "选择密码库"
+                                Button {
+                                    vaultSearch = ""
+                                    showVaultPicker.toggle()
+                                } label: {
+                                    HStack(spacing: 10) {
+                                        ZStack {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(Theme.iconGradient(for: activeAlias + (activeFile?.lastPathComponent ?? "")))
+                                                .frame(width: 30, height: 30)
+                                            Text(String(activeAlias.prefix(1)).uppercased())
+                                                .font(.system(size: 13, weight: .bold))
+                                                .foregroundStyle(.white)
+                                        }
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(activeAlias)
+                                                .font(Theme.font(13, weight: .medium))
+                                                .foregroundStyle(Theme.textPrimary)
+                                                .lineLimit(1)
+                                            Text("本地加密密码库")
+                                                .font(.caption2)
+                                                .foregroundStyle(Theme.textMuted)
+                                        }
+                                        Spacer()
+                                        Image(systemName: "chevron.up.chevron.down")
+                                            .font(.system(size: 11, weight: .semibold))
+                                            .foregroundStyle(Theme.textSecondary)
+                                    }
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 8)
+                                    .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .strokeBorder(showVaultPicker ? Theme.accent.opacity(0.6) : Theme.border, lineWidth: 1)
+                                    )
+                                }
+                                .buttonStyle(.plain)
+                                .popover(isPresented: $showVaultPicker, arrowEdge: .bottom) {
+                                    VStack(spacing: 0) {
+                                        if model.files.count > 5 {
+                                            ModernSearchField(placeholder: "筛选密码库…", text: $vaultSearch)
+                                                .padding(10)
+                                            Divider()
+                                        }
+                                        let visibleFiles = model.files.filter { file in
+                                            let q = vaultSearch.trimmingCharacters(in: .whitespacesAndNewlines)
+                                            if q.isEmpty { return true }
+                                            let name = model.aliases[file.lastPathComponent] ?? file.deletingPathExtension().lastPathComponent
+                                            return name.localizedCaseInsensitiveContains(q)
+                                        }
+                                        ScrollView {
+                                            LazyVStack(spacing: 4) {
+                                                ForEach(visibleFiles, id: \.self) { file in
+                                                    let alias = model.aliases[file.lastPathComponent] ?? String(file.deletingPathExtension().lastPathComponent.prefix(8))
+                                                    let isSelected = model.selectedFile == file
+                                                    Button {
+                                                        model.selectedFile = file
+                                                        showVaultPicker = false
+                                                    } label: {
+                                                        HStack(spacing: 10) {
+                                                            ZStack {
+                                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                                                    .fill(Theme.iconGradient(for: alias + file.lastPathComponent))
+                                                                    .frame(width: 26, height: 26)
+                                                                Text(String(alias.prefix(1)).uppercased())
+                                                                    .font(.system(size: 12, weight: .bold))
+                                                                    .foregroundStyle(.white)
+                                                            }
+                                                            Text(alias)
+                                                                .font(Theme.font(13, weight: isSelected ? .medium : .regular))
+                                                                .foregroundStyle(Theme.textPrimary)
+                                                                .lineLimit(1)
+                                                            Spacer()
+                                                            if isSelected {
+                                                                Image(systemName: "checkmark")
+                                                                    .font(.system(size: 11, weight: .bold))
+                                                                    .foregroundStyle(Theme.accent)
+                                                            }
+                                                        }
+                                                        .padding(.horizontal, 10)
+                                                        .padding(.vertical, 7)
+                                                        .background(isSelected ? Theme.accent.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                                        .contentShape(Rectangle())
+                                                    }
+                                                    .buttonStyle(.plain)
+                                                }
+                                            }
+                                            .padding(8)
+                                        }
+                                        .frame(width: 310, height: min(260, CGFloat(max(1, visibleFiles.count) * 44 + 16)))
+                                    }
+                                    .background(Theme.surface)
+                                }
                             }
 
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("主密码").font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                                Text("主密码").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                                 PeekFieldCore(placeholder: "输入主密码", text: $password)
                                     .onSubmit {
                                         guard !password.isEmpty, !model.busy else { return }
@@ -226,7 +317,7 @@ struct UnlockView: View {
                                 model.unlock(password: password)
                                 password = ""
                             } label: {
-                                Label("解锁密码库", systemImage: "lock.open.fill")
+                                Label(model.busy ? "正在解锁…" : "解锁密码库", systemImage: model.busy ? "lock.open.fill" : "lock.fill")
                             }
                             .buttonStyle(PrimaryPillButtonStyle(fullWidth: true))
                             .disabled(password.isEmpty || model.busy)
@@ -336,7 +427,9 @@ struct SplitWorkspaceView: View {
             Divider()
             HStack(spacing: 10) {
                 HStack(spacing: 6) {
-                    Circle().fill(Theme.accent).frame(width: 6, height: 6)
+                    Image(systemName: "lock.open.fill")
+                        .font(.caption2)
+                        .foregroundStyle(Theme.accent)
                     Text(model.status).lineLimit(1)
                 }
                 Spacer()
