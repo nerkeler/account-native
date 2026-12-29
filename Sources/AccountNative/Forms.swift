@@ -993,3 +993,92 @@ struct ProfileView: View {
     }
 }
 
+struct AboutView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 20) {
+            HStack {
+                Spacer()
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
+                }
+                .buttonStyle(IconActionButtonStyle(size: 26))
+                .keyboardShortcut(.cancelAction)
+            }
+            .padding(.bottom, -12)
+
+            VStack(spacing: 12) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .fill(LinearGradient(colors: [Theme.accentButtonTop, Theme.accentButtonBottom], startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 68, height: 68)
+                        .shadow(color: Theme.accentButtonBottom.opacity(0.32), radius: 14, x: 0, y: 6)
+                    Image(systemName: "lock.shield.fill")
+                        .font(.system(size: 31, weight: .semibold))
+                        .foregroundStyle(.white)
+                }
+
+                VStack(spacing: 6) {
+                    Text("Account Native")
+                        .font(.system(size: 22, weight: .bold))
+                    Text("版本 v\(AppModel.appVersion) · Apple Silicon 原生构建")
+                        .font(.caption.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 10).padding(.vertical, 3)
+                        .background(Theme.accent.opacity(0.13), in: Capsule())
+                }
+            }
+
+            Text("专为 Apple Silicon macOS 打造的原生离线密码管理器。采用 Argon2id 与 AES-256-GCM 整库加密，所有密码与身份资料默认仅存于本机、零遥测，支持多身份独立隔离以及坚果云、iCloud 云盘与本地定时加密备份。")
+                .font(.callout)
+                .foregroundStyle(Theme.textSecondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(5)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 8)
+
+            HStack(spacing: 8) {
+                aboutBadge("Argon2id + AES-256-GCM")
+                aboutBadge("纯本地离线")
+                aboutBadge("MIT 开源")
+            }
+
+            Divider()
+
+            HStack(spacing: 10) {
+                Button {
+                    if let url = URL(string: "https://github.com/nerkeler/account-native") { NSWorkspace.shared.open(url) }
+                } label: {
+                    Label("GitHub 主页", systemImage: "safari")
+                }
+                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+
+                Button {
+                    if let url = URL(string: "https://github.com/nerkeler/account-native/releases") { NSWorkspace.shared.open(url) }
+                } label: {
+                    Label("版本与更新", systemImage: "arrow.down.circle")
+                }
+                .buttonStyle(SecondaryPillButtonStyle(compact: true))
+
+                Spacer()
+
+                Button("好的") { dismiss() }
+                    .buttonStyle(PrimaryPillButtonStyle(compact: true))
+            }
+        }
+        .padding(24)
+        .frame(width: 460)
+        .background(Theme.canvas)
+    }
+
+    private func aboutBadge(_ text: String) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .foregroundStyle(Theme.textSecondary)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Theme.surface, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 0.8))
+    }
+}
+

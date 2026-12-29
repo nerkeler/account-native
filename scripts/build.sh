@@ -31,7 +31,7 @@ mkdir -p "$APP/Contents/Resources/BrowserExtension"
 cp "$ROOT/browser-extension/"* "$APP/Contents/Resources/BrowserExtension/"
 python3 - "$APP" <<'PY'
 import plistlib,sys,pathlib
-app=pathlib.Path(sys.argv[1]); info={'CFBundleName':'Account Native','CFBundleDisplayName':'Account Native','CFBundleIdentifier':'io.accountnative.app','CFBundleExecutable':'AccountNative','CFBundleIconFile':'AccountNative.icns','CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.1.0','CFBundleVersion':'1','LSMinimumSystemVersion':'14.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'Account Native contributors','NSLocalNetworkUsageDescription':'仅在用户主动配置 WebDAV 备份时访问目标服务器。'}
+app=pathlib.Path(sys.argv[1]); info={'CFBundleName':'Account Native','CFBundleDisplayName':'Account Native','CFBundleIdentifier':'io.accountnative.app','CFBundleExecutable':'AccountNative','CFBundleIconFile':'AccountNative.icns','CFBundlePackageType':'APPL','CFBundleShortVersionString':'1.1.1','CFBundleVersion':'1','LSMinimumSystemVersion':'14.0','NSHighResolutionCapable':True,'NSPrincipalClass':'NSApplication','NSHumanReadableCopyright':'Account Native contributors','NSLocalNetworkUsageDescription':'仅在用户主动配置 WebDAV 备份时访问目标服务器。'}
 with (app/'Contents/Info.plist').open('wb') as f: plistlib.dump(info,f)
 PY
 codesign --force --sign - --identifier io.accountnative.bridge "$APP/Contents/MacOS/AccountBridge"

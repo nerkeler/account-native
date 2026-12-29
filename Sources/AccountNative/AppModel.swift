@@ -88,7 +88,10 @@ import Security
     private var lastVaultFileName: String?
     let root: URL
     var unlocked: Bool { vault?.isUnlocked == true }
-    enum Sheet: String, Identifiable { case create, edit, generator, backup, settings, importer, legacy, changePassword, integrations, profile; var id: String { rawValue } }
+    enum Sheet: String, Identifiable { case create, edit, generator, backup, settings, importer, legacy, changePassword, integrations, profile, about; var id: String { rawValue } }
+    static var appVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "1.1.1"
+    }
     init() {
         if let index = CommandLine.arguments.firstIndex(of: "--data-dir"), CommandLine.arguments.indices.contains(index+1) {
             root = URL(fileURLWithPath: CommandLine.arguments[index+1], isDirectory: true)

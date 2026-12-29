@@ -17,6 +17,7 @@ import VaultCore
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(replacing: .appInfo) { Button("关于 Account Native") { model.sheet = .about } }
             CommandGroup(replacing: .newItem) { Button("新建账号") { model.edit() }.keyboardShortcut("n").disabled(!model.unlocked) }
             CommandMenu("密码库") {
                 Button("立即锁定") { model.lock() }.keyboardShortcut("l", modifiers: [.command, .shift])
@@ -107,6 +108,7 @@ struct RootView: View {
                 case .legacy: LegacyView()
                 case .changePassword: ChangePasswordView()
                 case .profile: ProfileView()
+                case .about: AboutView()
                 }
             }.environmentObject(model)
         }
@@ -159,8 +161,19 @@ struct UnlockView: View {
                                 .font(.system(size: 24, weight: .semibold))
                                 .foregroundStyle(.white)
                         }
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Account Native").font(.title3.bold())
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(spacing: 8) {
+                                Text("Account Native").font(.title3.bold())
+                                Button { model.sheet = .about } label: {
+                                    Text("v\(AppModel.appVersion)")
+                                        .font(.caption2.weight(.semibold).monospacedDigit())
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.horizontal, 7).padding(.vertical, 2)
+                                        .background(Theme.accent.opacity(0.14), in: Capsule())
+                                }
+                                .buttonStyle(.plain)
+                                .help("关于 Account Native")
+                            }
                             Text("Apple Silicon · 原生离线密码库").font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -496,6 +509,15 @@ struct SplitWorkspaceView: View {
                     shortcutHint("⌘N", "新建")
                     shortcutHint("⌘K", "快速查找")
                     shortcutHint("⇧⌘L", "锁定")
+                    Button { model.sheet = .about } label: {
+                        Text("v\(AppModel.appVersion)")
+                            .font(.caption2.weight(.semibold).monospacedDigit())
+                            .foregroundStyle(Theme.textSecondary)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(Color.primary.opacity(0.06), in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .help("关于 Account Native")
                 }
             }
             .font(.caption)
