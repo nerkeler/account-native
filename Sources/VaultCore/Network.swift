@@ -144,6 +144,145 @@ public enum IconDiscovery {
         ].compactMap { $0 }
     }
 }
+public enum BackupFrequency: String, Codable, CaseIterable, Identifiable {
+    case off = "off"
+    case daily = "daily"
+    case weekly = "weekly"
+    case monthly = "monthly"
+    case custom = "custom"
+    public var id: String { rawValue }
+    public var label: String {
+        switch self {
+        case .off: return "关闭"
+        case .daily: return "每天"
+        case .weekly: return "每周"
+        case .monthly: return "每月"
+        case .custom: return "自定义"
+        }
+    }
+}
+
+public struct AutoBackupConfig: Codable, Equatable {
+    public var frequency: BackupFrequency = .off
+    public var customDays: Int = 3
+    public var hour: Int = 21
+    public var minute: Int = 0
+    public var enableCloud: Bool = false
+    public var enableLocal: Bool = false
+    public var localFolder: String = ""
+    public var localKeep: Int = 5
+    public var lastAutoBackupDate: Date? = nil
+    public var lastLocalBackupDigest: String? = nil
+    public var lastLocalBackupDate: Date? = nil
+    public var lastAutoStatus: String = ""
+
+    public init() {}
+    enum CodingKeys: String, CodingKey {
+        case frequency, customDays, hour, minute, enableCloud, enableLocal, localFolder, localKeep, lastAutoBackupDate, lastLocalBackupDigest, lastLocalBackupDate, lastAutoStatus
+    }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        frequency = try c.decodeIfPresent(BackupFrequency.self, forKey: .frequency) ?? .off
+        customDays = max(1, min(365, try c.decodeIfPresent(Int.self, forKey: .customDays) ?? 3))
+        hour = max(0, min(23, try c.decodeIfPresent(Int.self, forKey: .hour) ?? 21))
+        minute = max(0, min(59, try c.decodeIfPresent(Int.self, forKey: .minute) ?? 0))
+        enableCloud = try c.decodeIfPresent(Bool.self, forKey: .enableCloud) ?? false
+        enableLocal = try c.decodeIfPresent(Bool.self, forKey: .enableLocal) ?? false
+        localFolder = try c.decodeIfPresent(String.self, forKey: .localFolder) ?? ""
+        localKeep = max(1, min(100, try c.decodeIfPresent(Int.self, forKey: .localKeep) ?? 5))
+        lastAutoBackupDate = try c.decodeIfPresent(Date.self, forKey: .lastAutoBackupDate)
+        lastLocalBackupDigest = try c.decodeIfPresent(String.self, forKey: .lastLocalBackupDigest)
+        lastLocalBackupDate = try c.decodeIfPresent(Date.self, forKey: .lastLocalBackupDate)
+        lastAutoStatus = try c.decodeIfPresent(String.self, forKey: .lastAutoStatus) ?? ""
+    }
+
+    public var hasEnabledTarget: Bool {
+        enableCloud || (enableLocal && !localFolder.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+    }
+
+    public func nextScheduledDate(now: Date = Date(), calendar: Calendar = .current) -> Date? {
+        guard frequency != .off else { return nil }
+        let h = max(0, min(23, hour))
+        let m = max(0, min(59, minute))
+        let days = max(1, min(365, customDays))
+        guard let last = lastAutoBackupDate else {
+            return calendar.date(bySettingHour: h, minute: m, second: 0, of: now)
+        }
+        guard let sameDaySlot = calendar.date(bySettingHour: h, minute: m, second: 0, of: last) else { return nil }
+        switch frequency {
+        case .off:
+            return nil
+        case .daily:
+            if sameDaySlot > last { return sameDaySlot }
+            guard let nextDay = calendar.date(byAdding: .day, value: 1, to: last) else { return nil }
+            return calendar.date(bySettingHour: h, minute: m, second: 0, of: nextDay)
+        case .weekly:
+            guard let nextWeek = calendar.date(byAdding: .day, value: 7, to: last) else { return nil }
+            return calendar.date(bySettingHour: h, minute: m, second: 0, of: nextWeek)
+        case .monthly:
+            guard let nextMonth = calendar.date(byAdding: .month, value: 1, to: last) else { return nil }
+            return calendar.date(bySettingHour: h, minute: m, second: 0, of: nextMonth)
+        case .custom:
+            guard let nextCustom = calendar.date(byAdding: .day, value: days, to: last) else { return nil }
+            return calendar.date(bySettingHour: h, minute: m, second: 0, of: nextCustom)
+        }
+    }
+
+    public func isDue(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard frequency != .off, hasEnabledTarget, let next = nextScheduledDate(now: now, calendar: calendar) else { return false }
+        return now >= next
+    }
+}
+
+public enum LocalBackupStore {
+    public static func iCloudDriveRoot() -> URL? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Mobile Documents/com~apple~CloudDocs", isDirectory: true)
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return nil }
+        return url
+    }
+
+    public static func iCloudDriveDefaultFolder() -> URL? {
+        iCloudDriveRoot()?.appendingPathComponent("AccountNativeBackups", isDirectory: true)
+    }
+
+    public static func isInsideICloudDrive(_ path: String) -> Bool {
+        guard let root = iCloudDriveRoot()?.standardizedFileURL.path else { return false }
+        let normalized = URL(fileURLWithPath: path).standardizedFileURL.path
+        return normalized == root || normalized.hasPrefix(root + "/")
+    }
+
+    public static func saveSnapshot(_ data: Data, to directory: URL, prefix: String, keep: Int) throws -> (file: URL, pruned: Int) {
+        let fm = FileManager.default
+        try fm.createDirectory(at: directory, withIntermediateDirectories: true)
+        let name = "\(prefix)\(Int(Date().timeIntervalSince1970))-\(UUID().uuidString.prefix(8)).accountbackup"
+        let target = directory.appendingPathComponent(name)
+        try Vault.atomicWrite(data, to: target)
+        // Verify written file integrity before pruning older copies.
+        let readBack = try Data(contentsOf: target)
+        guard SHA256.hash(data: readBack) == SHA256.hash(data: data) else {
+            throw VaultError.io("本地备份回读校验失败，未清理旧版本。")
+        }
+        let others = ((try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+            .filter {
+                $0.standardizedFileURL != target.standardizedFileURL &&
+                $0.lastPathComponent.hasPrefix(prefix) &&
+                $0.pathExtension == "accountbackup"
+            }
+            .sorted { a, b in
+                let da = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let db = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return da != db ? da > db : a.lastPathComponent > b.lastPathComponent
+            }
+        var pruned = 0
+        for old in others.dropFirst(max(0, max(1, keep) - 1)) {
+            if (try? fm.removeItem(at: old)) != nil { pruned += 1 }
+        }
+        return (target, pruned)
+    }
+}
+
 public struct DAVConfig: Codable {
     public var endpoint = "https://dav.jianguoyun.com/dav/"
     public var username = ""
@@ -152,8 +291,9 @@ public struct DAVConfig: Codable {
     public var autoPrune = true
     public var lastBackupDigest: String? = nil
     public var lastBackupDate: Date? = nil
+    public var auto = AutoBackupConfig()
     public init() {}
-    enum CodingKeys: String, CodingKey { case endpoint, username, folder, keep, autoPrune, lastBackupDigest, lastBackupDate }
+    enum CodingKeys: String, CodingKey { case endpoint, username, folder, keep, autoPrune, lastBackupDigest, lastBackupDate, auto }
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         endpoint = try c.decodeIfPresent(String.self, forKey: .endpoint) ?? "https://dav.jianguoyun.com/dav/"
@@ -163,6 +303,7 @@ public struct DAVConfig: Codable {
         autoPrune = try c.decodeIfPresent(Bool.self, forKey: .autoPrune) ?? true
         lastBackupDigest = try c.decodeIfPresent(String.self, forKey: .lastBackupDigest)
         lastBackupDate = try c.decodeIfPresent(Date.self, forKey: .lastBackupDate)
+        auto = try c.decodeIfPresent(AutoBackupConfig.self, forKey: .auto) ?? AutoBackupConfig()
     }
     public func directory() throws -> URL {
         let ep = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)

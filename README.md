@@ -23,17 +23,20 @@
 
 要求 **Apple Silicon Mac、macOS 14 或更新版本**。运行不需要 Python、Node、Homebrew 或额外数据库。
 
-### 方式一：Homebrew 一键安装（推荐，免拦截）
+### 方式一：Homebrew 一键安装（推荐）
 
 ```bash
-brew install --cask --no-quarantine nerkeler/tap/account-native
+brew tap nerkeler/tap
+brew install --cask account-native
 ```
 
 后续更新：
 
 ```bash
-brew upgrade --cask --no-quarantine nerkeler/tap/account-native
+brew upgrade --cask account-native
 ```
+
+> 注：新版 Homebrew 已移除 `--no-quarantine` 参数，本 Tap 会在安装后自动移除隔离属性；如首次打开仍提示未验证开发者，执行一次 `xattr -cr "/Applications/Account Native.app"` 即可。
 
 ### 方式二：下载 DMG 安装包
 

@@ -34,14 +34,17 @@
 ### Install via Homebrew (Recommended)
 
 ```bash
-brew install --cask --no-quarantine nerkeler/tap/account-native
+brew tap nerkeler/tap
+brew install --cask account-native
 ```
 
 Upgrade later:
 
 ```bash
-brew upgrade --cask --no-quarantine nerkeler/tap/account-native
+brew upgrade --cask account-native
 ```
+
+> Note: Modern Homebrew removed the `--no-quarantine` flag. This tap clears the quarantine attribute automatically on install; if macOS Gatekeeper still blocks first launch, run `xattr -cr "/Applications/Account Native.app"` once.
 
 ### Install via DMG
 

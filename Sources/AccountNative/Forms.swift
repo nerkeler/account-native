@@ -849,7 +849,7 @@ struct ProfileView: View {
     ]
 
     var body: some View {
-        SheetFrame(title: "自定义身份资料", icon: "person.crop.circle.badge.checkmark", subtitle: "修改身份名称、简介与个性化图标，全部加密保存在本机密码库中", idealHeight: 590) {
+        SheetFrame(title: "编辑个人账户信息", icon: "person.crop.circle.badge.checkmark", subtitle: "自定义身份名称、简介与头像，或管理当前账户生命周期", idealHeight: 650) {
             ElevatedCard(padding: 18) {
                 HStack(spacing: 16) {
                     VaultAvatarView(profile: profile, size: 64)
@@ -939,10 +939,31 @@ struct ProfileView: View {
                 }
             }
 
+            ElevatedCard(padding: 16) {
+                HStack(alignment: .center, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("删除当前账户", systemImage: "exclamationmark.triangle.fill")
+                            .font(.callout.weight(.semibold))
+                            .foregroundStyle(.red)
+                        Text("永久移除此身份的本地密码库与全部账号（不影响坚果云或本地已导出的备份），操作前需验证主密码。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: 8)
+                    Button("删除此账户…") {
+                        if let url = model.vault?.location { model.promptDeleteVault(at: url) }
+                    }
+                    .buttonStyle(SecondaryPillButtonStyle(compact: true, destructive: true))
+                }
+            }
+
             HStack {
+                Label("头像与资料保存后将同步显示在登录页", systemImage: "sparkles")
+                    .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { model.saveProfile(name: name, profile: profile) } label: {
-                    Label("保存身份资料", systemImage: "checkmark")
+                    Label("保存账户信息", systemImage: "checkmark")
                 }
                 .buttonStyle(PrimaryPillButtonStyle(compact: true))
                 .keyboardShortcut(.defaultAction)

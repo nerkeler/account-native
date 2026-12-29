@@ -54,13 +54,19 @@ struct RootView: View {
         ZStack {
             if model.unlocked {
                 WorkspaceView()
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.98)),
+                        removal: .opacity.combined(with: .scale(scale: 1.015))
+                    ))
             } else {
                 UnlockView()
-                    .transition(.opacity)
+                    .transition(.asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.985)),
+                        removal: .opacity.combined(with: .scale(scale: 1.02))
+                    ))
             }
         }
-        .animation(.easeInOut(duration: 0.22), value: model.unlocked)
+        .animation(Theme.springSmooth, value: model.unlocked)
         .overlay(alignment: .bottom) {
             if let toast = model.toast {
                 FloatingToast(message: toast)
@@ -112,6 +118,7 @@ struct UnlockView: View {
     @EnvironmentObject var model: AppModel
     @State private var password = ""
     @State private var pulse = false
+    @State private var appeared = false
     @State private var showVaultPicker = false
     @State private var vaultSearch = ""
     @Environment(\.colorScheme) private var scheme
@@ -209,27 +216,33 @@ struct UnlockView: View {
                                 }
                                 let activeFile = model.selectedFile ?? model.files.first
                                 let activeAlias = activeFile.map { model.aliases[$0.lastPathComponent] ?? String($0.deletingPathExtension().lastPathComponent.prefix(8)) } ?? "选择密码库"
+                                let activeProfile = activeFile.flatMap { model.savedProfiles[$0.lastPathComponent] }
                                 Button {
                                     vaultSearch = ""
                                     showVaultPicker.toggle()
                                 } label: {
                                     HStack(spacing: 10) {
-                                        ZStack {
-                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                                .fill(Theme.iconGradient(for: activeAlias + (activeFile?.lastPathComponent ?? "")))
-                                                .frame(width: 30, height: 30)
-                                            Text(String(activeAlias.prefix(1)).uppercased())
-                                                .font(.system(size: 13, weight: .bold))
-                                                .foregroundStyle(.white)
+                                        if let activeProfile {
+                                            VaultAvatarView(profile: activeProfile, size: 32)
+                                        } else {
+                                            ZStack {
+                                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                    .fill(Theme.iconGradient(for: activeAlias + (activeFile?.lastPathComponent ?? "")))
+                                                    .frame(width: 32, height: 32)
+                                                Text(String(activeAlias.prefix(1)).uppercased())
+                                                    .font(.system(size: 13, weight: .bold))
+                                                    .foregroundStyle(.white)
+                                            }
                                         }
                                         VStack(alignment: .leading, spacing: 1) {
                                             Text(activeAlias)
                                                 .font(Theme.font(13, weight: .medium))
                                                 .foregroundStyle(Theme.textPrimary)
                                                 .lineLimit(1)
-                                            Text("本地加密密码库")
+                                            Text(activeProfile?.subtitle ?? "本地加密密码库")
                                                 .font(.caption2)
                                                 .foregroundStyle(Theme.textMuted)
+                                                .lineLimit(1)
                                         }
                                         Spacer()
                                         Image(systemName: "chevron.up.chevron.down")
@@ -262,37 +275,18 @@ struct UnlockView: View {
                                             LazyVStack(spacing: 4) {
                                                 ForEach(visibleFiles, id: \.self) { file in
                                                     let alias = model.aliases[file.lastPathComponent] ?? String(file.deletingPathExtension().lastPathComponent.prefix(8))
+                                                    let rowProfile = model.savedProfiles[file.lastPathComponent]
                                                     let isSelected = model.selectedFile == file
-                                                    Button {
-                                                        model.selectedFile = file
-                                                        showVaultPicker = false
-                                                    } label: {
-                                                        HStack(spacing: 10) {
-                                                            ZStack {
-                                                                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                                                    .fill(Theme.iconGradient(for: alias + file.lastPathComponent))
-                                                                    .frame(width: 26, height: 26)
-                                                                Text(String(alias.prefix(1)).uppercased())
-                                                                    .font(.system(size: 12, weight: .bold))
-                                                                    .foregroundStyle(.white)
-                                                            }
-                                                            Text(alias)
-                                                                .font(Theme.font(13, weight: isSelected ? .medium : .regular))
-                                                                .foregroundStyle(Theme.textPrimary)
-                                                                .lineLimit(1)
-                                                            Spacer()
-                                                            if isSelected {
-                                                                Image(systemName: "checkmark")
-                                                                    .font(.system(size: 11, weight: .bold))
-                                                                    .foregroundStyle(Theme.accent)
-                                                            }
+                                                    VaultPickerRow(
+                                                        alias: alias,
+                                                        fileKey: file.lastPathComponent,
+                                                        profile: rowProfile,
+                                                        isSelected: isSelected,
+                                                        onSelect: {
+                                                            model.selectedFile = file
+                                                            showVaultPicker = false
                                                         }
-                                                        .padding(.horizontal, 10)
-                                                        .padding(.vertical, 7)
-                                                        .background(isSelected ? Theme.accent.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                                        .contentShape(Rectangle())
-                                                    }
-                                                    .buttonStyle(.plain)
+                                                    )
                                                 }
                                             }
                                             .padding(8)
@@ -318,6 +312,7 @@ struct UnlockView: View {
                                 password = ""
                             } label: {
                                 Label(model.busy ? "正在解锁…" : "解锁密码库", systemImage: model.busy ? "lock.open.fill" : "lock.fill")
+                                    .contentTransition(.symbolEffect(.replace))
                             }
                             .buttonStyle(PrimaryPillButtonStyle(fullWidth: true))
                             .disabled(password.isEmpty || model.busy)
@@ -362,8 +357,15 @@ struct UnlockView: View {
             .padding(44)
             .frame(width: 450)
             .background(Theme.canvas)
+            .opacity(appeared ? 1 : 0)
+            .offset(y: appeared ? 0 : 12)
         }
-        .onAppear { pulse = true }
+        .ignoresSafeArea(.container, edges: .top)
+        .onAppear {
+            pulse = true
+            withAnimation(Theme.springSmooth) { appeared = true }
+        }
+        .onDisappear { appeared = false }
     }
 
     private func heroFeature(_ title: String, subtitle: String, icon: String) -> some View {
@@ -378,6 +380,61 @@ struct UnlockView: View {
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+}
+
+struct VaultPickerRow: View {
+    let alias: String
+    let fileKey: String
+    let profile: VaultProfile?
+    let isSelected: Bool
+    let onSelect: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: onSelect) {
+            HStack(spacing: 10) {
+                if let profile {
+                    VaultAvatarView(profile: profile, size: 30)
+                } else {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(Theme.iconGradient(for: alias + fileKey))
+                            .frame(width: 30, height: 30)
+                        Text(String(alias.prefix(1)).uppercased())
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(alias)
+                        .font(Theme.font(13, weight: isSelected ? .medium : .regular))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    if let sub = profile?.subtitle, !sub.isEmpty {
+                        Text(sub)
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textMuted)
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(Theme.accent)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(
+                isSelected ? Theme.accent.opacity(0.12) : (hovered ? Theme.surfaceSubtle : Color.clear),
+                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
     }
 }
 
@@ -397,6 +454,7 @@ struct SplitWorkspaceView: View {
     @Namespace private var navSpace
     @State private var draggingID: UUID?
     @State private var dropTargetID: UUID?
+    @State private var showImportMenu = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -404,7 +462,7 @@ struct SplitWorkspaceView: View {
                 // Column 1: Collapsible Sidebar (no outer HStack animation to keep macOS subpixel text razor-sharp)
                 if !model.sidebarCollapsed {
                     sidebarColumn
-                        .frame(width: 224)
+                        .frame(width: 228)
                         .background(Theme.surfaceSubtle)
                         .transition(.move(edge: .leading).combined(with: .opacity))
                     Divider()
@@ -422,6 +480,7 @@ struct SplitWorkspaceView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(Theme.canvas)
             }
+            .ignoresSafeArea(.container, edges: .top)
 
             // Minimal refined bottom bar
             Divider()
@@ -449,15 +508,15 @@ struct SplitWorkspaceView: View {
 
     private var sidebarColumn: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Compact traffic-light clearance so profile card sits cleanly right below window controls
-            Spacer().frame(height: 18)
+            // Full-bleed titlebar clearance for macOS traffic lights (y=0..38)
+            Spacer().frame(height: 38)
 
             // Interactive Vault Identity Profile Card
             VaultProfileCard(name: model.vault?.name ?? "密码库", profile: model.profile) {
                 model.sheet = .profile
             }
             .padding(.horizontal, 12)
-            .padding(.bottom, 12)
+            .padding(.bottom, 14)
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
@@ -499,6 +558,7 @@ struct SplitWorkspaceView: View {
             HStack(spacing: 6) {
                 Button { model.lock() } label: {
                     Label("锁定", systemImage: "lock.fill")
+                        .frame(height: 18)
                 }
                 .buttonStyle(SecondaryPillButtonStyle(fullWidth: true, compact: true))
                 .help("锁定 / 切换身份 (⇧⌘L)")
@@ -508,14 +568,16 @@ struct SplitWorkspaceView: View {
                     model.notify("外观已切换：\(model.appearance.label)")
                 } label: {
                     Image(systemName: model.appearance.icon)
+                        .frame(width: 14, height: 18)
                 }
                 .buttonStyle(SecondaryPillButtonStyle(compact: true))
                 .help("切换外观：当前「\(model.appearance.label)」")
 
                 Button {
-                    withAnimation(.easeOut(duration: 0.18)) { model.sidebarCollapsed = true }
+                    withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { model.sidebarCollapsed = true }
                 } label: {
                     Image(systemName: "sidebar.left")
+                        .frame(width: 14, height: 18)
                 }
                 .buttonStyle(SecondaryPillButtonStyle(compact: true))
                 .help("折叠侧边栏 (⌥⌘S)")
@@ -526,73 +588,92 @@ struct SplitWorkspaceView: View {
 
     private var listColumn: some View {
         VStack(spacing: 0) {
-            // Compact header: title stays cleanly on the left; all utility icons grouped on the right
-            HStack(alignment: .center, spacing: 5) {
-                Text(model.collection)
-                    .font(.system(size: 16, weight: .bold))
-                    .lineLimit(1)
-                Text("\(model.filtered.count)")
-                    .font(.caption.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Theme.accent.opacity(0.12), in: Capsule())
-                Spacer(minLength: 4)
+            // Unified header bar: full-bleed background, pixel-aligned 28x28 utility icons with equal spacing
+            HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 7) {
+                    Text(model.collection)
+                        .font(Theme.font(16, weight: .semibold))
+                        .foregroundStyle(Theme.textPrimary)
+                        .lineLimit(1)
+                    Text("\(model.filtered.count)")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Theme.accent)
+                        .padding(.horizontal, 7).padding(.vertical, 2)
+                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                }
 
-                if model.sidebarCollapsed {
-                    Button {
-                        withAnimation(.easeOut(duration: 0.18)) { model.sidebarCollapsed = false }
-                    } label: {
-                        Image(systemName: "sidebar.left")
+                Spacer(minLength: 6)
+
+                HStack(alignment: .center, spacing: 6) {
+                    if model.sidebarCollapsed {
+                        Button {
+                            withAnimation(.spring(response: 0.28, dampingFraction: 0.86)) { model.sidebarCollapsed = false }
+                        } label: {
+                            Image(systemName: "sidebar.left")
+                        }
+                        .buttonStyle(IconActionButtonStyle(size: 28))
+                        .help("展开侧边栏 (⌥⌘S)")
                     }
-                    .buttonStyle(IconActionButtonStyle())
-                    .help("展开侧边栏 (⌥⌘S)")
-                }
 
-                Menu {
-                    Button("导入 CSV 文件…") { model.pickImport() }
-                    Button("迁移旧版数据库…") { model.sheet = .legacy }
-                } label: {
-                    Image(systemName: "square.and.arrow.down")
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 28, height: 28)
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .help("导入 CSV 或旧版数据库")
+                    Button { showImportMenu.toggle() } label: {
+                        Image(systemName: "square.and.arrow.down")
+                    }
+                    .buttonStyle(IconActionButtonStyle(active: showImportMenu, size: 28))
+                    .help("导入 CSV 或旧版数据库")
+                    .popover(isPresented: $showImportMenu, arrowEdge: .bottom) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            PopoverMenuItem(title: "导入 CSV 文件…", icon: "doc.text") {
+                                showImportMenu = false
+                                model.pickImport()
+                            }
+                            PopoverMenuItem(title: "迁移旧版数据库…", icon: "tray.and.arrow.down") {
+                                showImportMenu = false
+                                model.sheet = .legacy
+                            }
+                        }
+                        .padding(6)
+                        .frame(width: 176)
+                        .background(Theme.surface)
+                    }
 
-                Button { model.tableMode = true } label: {
-                    Image(systemName: "tablecells")
-                }
-                .buttonStyle(IconActionButtonStyle())
-                .help("切换到全宽表格视图")
+                    Button { model.tableMode = true } label: {
+                        Image(systemName: "tablecells")
+                    }
+                    .buttonStyle(IconActionButtonStyle(size: 28))
+                    .help("切换到全宽表格视图")
 
-                Button { model.quick = true } label: {
-                    Image(systemName: "magnifyingglass")
-                }
-                .buttonStyle(IconActionButtonStyle())
-                .help("快速查找 (⌘K)")
+                    Button { model.quick = true } label: {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .buttonStyle(IconActionButtonStyle(size: 28))
+                    .help("快速查找 (⌘K)")
 
-                Button { model.edit() } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 26, height: 26)
-                        .background(LinearGradient(colors: [Theme.accent, Theme.accentDeep], startPoint: .top, endPoint: .bottom), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                    Button { model.edit() } label: {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 28, height: 28)
+                            .background(
+                                LinearGradient(colors: [Theme.accentButtonTop, Theme.accentButtonBottom], startPoint: .top, endPoint: .bottom),
+                                in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            )
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                    .strokeBorder(Color.white.opacity(0.20), lineWidth: 0.8)
+                            )
+                    }
+                    .buttonStyle(.plain)
+                    .help("新建账号 (⌘N)")
                 }
-                .buttonStyle(.plain)
-                .help("新建账号 (⌘N)")
             }
-            .frame(height: 36)
-            .padding(.horizontal, 12)
-            .padding(.top, model.sidebarCollapsed ? 30 : 8)
-            .padding(.bottom, 6)
+            .frame(height: 32)
+            .padding(.horizontal, 14)
+            .padding(.top, model.sidebarCollapsed ? 38 : 18)
+            .padding(.bottom, 12)
 
             ModernSearchField(placeholder: "搜索网站、账号、标签或备注", text: $model.query)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 12)
 
             if model.filtered.isEmpty {
                 VStack(spacing: 14) {
@@ -631,7 +712,7 @@ struct SplitWorkspaceView: View {
                             entry: entry,
                             isSelected: model.selected == entry.id,
                             isDropTarget: dropTargetID == entry.id && draggingID != entry.id,
-                            onSelect: { model.selected = entry.id },
+                            onSelect: { withAnimation(Theme.springSnappy) { model.selected = entry.id } },
                             onDoubleClick: { if !entry.deleted { model.edit(entry) } },
                             onCopyUser: { model.copy(entry.username) },
                             onCopyPass: { model.perform { model.copy(try model.password(entry)) } }
@@ -682,11 +763,13 @@ struct SplitWorkspaceView: View {
     private func stepSelection(_ delta: Int) {
         let items = model.filtered
         guard !items.isEmpty else { return }
-        if let current = model.selected, let idx = items.firstIndex(where: { $0.id == current }) {
-            let next = min(max(idx + delta, 0), items.count - 1)
-            model.selected = items[next].id
-        } else {
-            model.selected = items.first?.id
+        withAnimation(Theme.springSnappy) {
+            if let current = model.selected, let idx = items.firstIndex(where: { $0.id == current }) {
+                let next = min(max(idx + delta, 0), items.count - 1)
+                model.selected = items[next].id
+            } else {
+                model.selected = items.first?.id
+            }
         }
     }
 
@@ -867,29 +950,24 @@ struct AccountRowView: View {
                             .foregroundStyle(.orange)
                     }
                 }
-                Text(entry.username.isEmpty ? (Site.url(entry.url)?.host ?? "未设置账号") : entry.username)
+                Text(entry.username.isEmpty ? "未设置账号" : entry.username)
                     .font(Theme.font(12, weight: .regular))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 6)
             if hovered {
-                HStack(spacing: 2) {
+                HStack(spacing: 4) {
                     if !entry.username.isEmpty {
                         Button(action: onCopyUser) { Image(systemName: "person.crop.circle") }
-                            .buttonStyle(IconActionButtonStyle())
+                            .buttonStyle(IconActionButtonStyle(size: 26))
                             .help("快速复制账号")
                     }
                     Button(action: onCopyPass) { Image(systemName: "key.fill") }
-                        .buttonStyle(IconActionButtonStyle())
+                        .buttonStyle(IconActionButtonStyle(size: 26))
                         .help("快速复制密码")
                 }
-            } else if let host = Site.url(entry.url)?.host {
-                Text(host)
-                    .font(Theme.font(11, weight: .regular))
-                    .foregroundStyle(Theme.textMuted)
-                    .lineLimit(1)
-                    .frame(maxWidth: 104, alignment: .trailing)
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
             }
         }
         .padding(.horizontal, 12)
@@ -897,11 +975,11 @@ struct AccountRowView: View {
         .background {
             if isSelected {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Theme.accent.opacity(0.10))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.45), lineWidth: 1))
+                    .fill(Theme.accent.opacity(0.11))
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Theme.accent.opacity(0.48), lineWidth: 1))
             } else if hovered {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.primary.opacity(0.04))
+                    .fill(Color.primary.opacity(0.045))
             }
         }
         .overlay(alignment: .top) {
@@ -913,6 +991,8 @@ struct AccountRowView: View {
             }
         }
         .contentShape(Rectangle())
+        .animation(Theme.springSnappy, value: isSelected)
+        .animation(.easeOut(duration: 0.14), value: hovered)
         .onTapGesture {
             onSelect()
             if NSApp.currentEvent?.clickCount == 2 {
@@ -960,6 +1040,7 @@ struct DetailView: View {
     @State private var historyExpanded = false
     @State private var copied: String?
     @State private var starPop = false
+    @State private var appeared = false
 
     var body: some View {
         ScrollView {
@@ -1011,7 +1092,7 @@ struct DetailView: View {
                             .scaleEffect(starPop ? 1.25 : 1.0)
                             .animation(Theme.springSnappy, value: starPop)
                     }
-                    .buttonStyle(IconActionButtonStyle(active: entry.favorite))
+                    .buttonStyle(IconActionButtonStyle(active: entry.favorite, activeColor: .orange, size: 34))
                     .help(entry.favorite ? "取消收藏" : "收藏")
                 }
 
@@ -1181,11 +1262,18 @@ struct DetailView: View {
                 }
                 .padding(.top, 4)
             }
-            .padding(.horizontal, 30)
-            .padding(.top, 22)
-            .padding(.bottom, 28)
+            .frame(maxWidth: 740, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 32)
+            .padding(.top, 28)
+            .padding(.bottom, 32)
+            .opacity(appeared ? 1 : 0)
+            .offset(y: appeared ? 0 : 10)
         }
-        .onDisappear { revealed = nil; history = [] }
+        .onAppear {
+            withAnimation(Theme.springSnappy) { appeared = true }
+        }
+        .onDisappear { appeared = false; revealed = nil; history = [] }
         .onChange(of: historyExpanded) { _, expanded in if !expanded { history = [] } }
         .task(id: revealed) {
             guard revealed != nil else { return }
@@ -1244,11 +1332,9 @@ struct FullTableView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Traffic-light aligned compact top bar (eliminates dead top space)
             HStack(alignment: .center, spacing: 10) {
-                Spacer().frame(width: 64)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("账号整理").font(.system(size: 17, weight: .bold))
+                    Text("账号整理").font(Theme.font(17, weight: .semibold))
                     Text("\(model.vault?.name ?? "") · \(model.filtered.count) 条")
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -1324,8 +1410,37 @@ struct FullTableView: View {
             }
         }
         .padding(.horizontal, 20)
-        .padding(.top, 4)
+        .padding(.top, 34)
         .padding(.bottom, 16)
         .background(Theme.canvas)
+        .ignoresSafeArea(.container, edges: .top)
+    }
+}
+
+struct PopoverMenuItem: View {
+    let title: String
+    let icon: String
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                Image(systemName: icon)
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(hovered ? Theme.accent : Theme.textSecondary)
+                    .frame(width: 16)
+                Text(title)
+                    .font(Theme.font(13, weight: .regular))
+                    .foregroundStyle(Theme.textPrimary)
+                Spacer()
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(hovered ? Theme.accent.opacity(0.11) : Color.clear, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
     }
 }

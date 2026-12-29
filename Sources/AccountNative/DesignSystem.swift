@@ -13,23 +13,41 @@ enum Theme {
             ? NSColor(calibratedRed: 0.14, green: 0.68, blue: 0.52, alpha: 1)
             : NSColor(calibratedRed: 0.04, green: 0.44, blue: 0.35, alpha: 1)
     })
+    static let accentButtonTop = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedRed: 0.08, green: 0.65, blue: 0.50, alpha: 1)
+            : NSColor(calibratedRed: 0.05, green: 0.58, blue: 0.45, alpha: 1)
+    })
+    static let accentButtonBottom = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedRed: 0.05, green: 0.50, blue: 0.39, alpha: 1)
+            : NSColor(calibratedRed: 0.04, green: 0.45, blue: 0.36, alpha: 1)
+    })
     static let canvas = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(calibratedRed: 0.09, green: 0.10, blue: 0.11, alpha: 1)
-            : NSColor(calibratedRed: 0.965, green: 0.972, blue: 0.976, alpha: 1)
+            ? NSColor(calibratedRed: 0.082, green: 0.090, blue: 0.105, alpha: 1)
+            : NSColor(calibratedRed: 0.968, green: 0.974, blue: 0.979, alpha: 1)
     })
     static let surface = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(calibratedRed: 0.135, green: 0.145, blue: 0.16, alpha: 1)
+            ? NSColor(calibratedRed: 0.118, green: 0.128, blue: 0.148, alpha: 1)
             : NSColor(calibratedRed: 1.0, green: 1.0, blue: 1.0, alpha: 1)
     })
     static let surfaceSubtle = Color(nsColor: NSColor(name: nil) { appearance in
         appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-            ? NSColor(calibratedRed: 0.11, green: 0.12, blue: 0.135, alpha: 1)
-            : NSColor(calibratedRed: 0.945, green: 0.955, blue: 0.96, alpha: 1)
+            ? NSColor(calibratedRed: 0.098, green: 0.106, blue: 0.122, alpha: 1)
+            : NSColor(calibratedRed: 0.949, green: 0.958, blue: 0.965, alpha: 1)
     })
-    static let border = Color.primary.opacity(0.08)
-    static let borderStrong = Color.primary.opacity(0.14)
+    static let border = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedWhite: 1.0, alpha: 0.085)
+            : NSColor(calibratedWhite: 0.0, alpha: 0.075)
+    })
+    static let borderStrong = Color(nsColor: NSColor(name: nil) { appearance in
+        appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+            ? NSColor(calibratedWhite: 1.0, alpha: 0.15)
+            : NSColor(calibratedWhite: 0.0, alpha: 0.14)
+    })
     static let cardBackground = surface
     static let cardBorder = border
 
@@ -147,13 +165,13 @@ struct PrimaryPillButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
                     .fill(
                         LinearGradient(
-                            colors: [Theme.accent, Theme.accentDeep],
+                            colors: [Theme.accentButtonTop, Theme.accentButtonBottom],
                             startPoint: .top,
                             endPoint: .bottom
                         )
                         .opacity(isEnabled ? (hovered ? 1.0 : 0.94) : 0.42)
                     )
-                    .shadow(color: Theme.accent.opacity(isEnabled ? (hovered ? 0.32 : 0.20) : 0), radius: hovered ? 10 : 6, x: 0, y: 3)
+                    .shadow(color: Theme.accentButtonBottom.opacity(isEnabled ? (hovered ? 0.34 : 0.22) : 0), radius: hovered ? 10 : 6, x: 0, y: 3)
             }
             .overlay(
                 RoundedRectangle(cornerRadius: compact ? 9 : 10, style: .continuous)
@@ -203,18 +221,21 @@ struct SecondaryPillButtonStyle: ButtonStyle {
 
 struct IconActionButtonStyle: ButtonStyle {
     var active: Bool = false
+    var activeColor: Color = Theme.accent
+    var size: CGFloat = 28
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(active ? Theme.accent : (hovered ? Color.primary : Color.secondary))
-            .frame(width: 30, height: 30)
+            .foregroundStyle(active ? activeColor : (hovered ? Theme.textPrimary : Theme.textSecondary))
+            .frame(width: size, height: size)
             .background(
-                (active ? Theme.accent.opacity(0.14) : Color.primary.opacity(hovered ? 0.07 : 0)),
+                (active ? activeColor.opacity(0.15) : Color.primary.opacity(hovered ? 0.065 : 0)),
                 in: RoundedRectangle(cornerRadius: 8, style: .continuous)
             )
-            .scaleEffect(configuration.isPressed ? 0.92 : 1.0)
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .scaleEffect(configuration.isPressed ? 0.93 : 1.0)
             .animation(Theme.springSnappy, value: configuration.isPressed)
             .animation(.easeOut(duration: 0.14), value: hovered)
             .onHover { hovered = $0 }
@@ -229,12 +250,12 @@ struct ModernSearchField: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass")
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(isFocused ? Theme.accent : .secondary)
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(isFocused ? Theme.accent : Theme.textMuted)
                 .animation(.easeOut(duration: 0.15), value: isFocused)
             TextField(placeholder, text: $text)
                 .textFieldStyle(.plain)
-                .font(.callout)
+                .font(Theme.font(13, weight: .regular))
                 .focused($isFocused)
             if !text.isEmpty {
                 Button {
@@ -242,23 +263,23 @@ struct ModernSearchField: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.system(size: 13))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Theme.textMuted)
                 }
                 .buttonStyle(.plain)
                 .transition(.scale.combined(with: .opacity))
                 .help("清空搜索")
             }
         }
-        .padding(.horizontal, 11)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .frame(height: 34)
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Theme.surface)
-                .shadow(color: isFocused ? Theme.accent.opacity(0.14) : Color.clear, radius: 6, x: 0, y: 2)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .fill(isFocused ? Theme.surface : Theme.surfaceSubtle)
+                .shadow(color: isFocused ? Theme.accent.opacity(0.12) : Color.clear, radius: 5, x: 0, y: 2)
         }
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isFocused ? Theme.accent.opacity(0.65) : Theme.border, lineWidth: isFocused ? 1.5 : 1)
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(isFocused ? Theme.accent.opacity(0.65) : Theme.border, lineWidth: isFocused ? 1.4 : 0.9)
         )
         .animation(.easeOut(duration: 0.16), value: isFocused)
     }

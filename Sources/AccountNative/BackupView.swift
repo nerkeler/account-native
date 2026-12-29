@@ -6,8 +6,9 @@ struct BackupView: View {
     @Environment(\.dismiss) private var dismiss
 
     enum Tab: String, CaseIterable, Identifiable {
-        case cloud = "坚果云备份"
-        case local = "本地备份"
+        case cloud = "坚果云"
+        case local = "本地 / iCloud"
+        case schedule = "定时自动"
         var id: String { rawValue }
     }
 
@@ -47,7 +48,21 @@ struct BackupView: View {
                         .foregroundStyle(Theme.accent)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("备份中心").font(.title3.bold())
+                    HStack(spacing: 8) {
+                        Text("备份中心").font(.title3.bold())
+                        if let name = model.vault?.name {
+                            HStack(spacing: 5) {
+                                VaultAvatarView(profile: model.profile, size: 16)
+                                Text(name)
+                                    .font(.caption2.weight(.semibold))
+                                    .foregroundStyle(Theme.textSecondary)
+                                    .lineLimit(1)
+                            }
+                            .padding(.horizontal, 7).padding(.vertical, 3)
+                            .background(Theme.surface, in: Capsule())
+                            .overlay(Capsule().strokeBorder(Theme.border, lineWidth: 0.8))
+                        }
+                    }
                     Text(lastBackupSubtitle).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -56,7 +71,7 @@ struct BackupView: View {
                 }
                 .pickerStyle(.segmented)
                 .labelsHidden()
-                .frame(width: 210)
+                .frame(width: 256)
 
                 Button { dismiss() } label: {
                     Image(systemName: "xmark").font(.system(size: 12, weight: .semibold))
@@ -108,10 +123,10 @@ struct BackupView: View {
             // Tab Content
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    if tab == .cloud {
-                        cloudTab
-                    } else {
-                        localTab
+                    switch tab {
+                    case .cloud: cloudTab
+                    case .local: localTab
+                    case .schedule: scheduleTab
                     }
                 }
                 .padding(22)
@@ -119,7 +134,7 @@ struct BackupView: View {
             .scrollIndicators(.automatic)
             .background(Theme.canvas)
         }
-        .frame(width: 620, height: 610)
+        .frame(width: 650, height: 630)
         .interactiveDismissDisabled(working)
         .onAppear {
             if appPass.isEmpty, let saved = model.profile.davPassword, !saved.isEmpty {
@@ -140,9 +155,9 @@ struct BackupView: View {
 
     private var lastBackupSubtitle: String {
         if let date = model.dav.lastBackupDate ?? model.lastBackup {
-            return "上次备份：\(date.formatted(date: .abbreviated, time: .shortened)) · 全程本机加密"
+            return "独立绑定当前密码库 · 上次备份：\(date.formatted(date: .abbreviated, time: .shortened))"
         }
-        return "一次配置，日常一键加密备份 · 仅主动操作时联网"
+        return "独立绑定当前密码库 · 不同身份配置与云端目录完全隔离"
     }
 
     // MARK: - Cloud Tab
@@ -325,12 +340,12 @@ struct BackupView: View {
         }
     }
 
-    // MARK: - Local Tab
+    // MARK: - Local / iCloud Tab
     @ViewBuilder private var localTab: some View {
         ElevatedCard(padding: 18) {
             VStack(alignment: .leading, spacing: 14) {
-                Label("本地加密备份与恢复", systemImage: "internaldrive.fill").font(.headline)
-                Text("导出完整的加密 `.accountbackup` 文件到本机或 U 盘。默认使用当前密码库主密码加密，恢复时会创建独立新库，不会覆盖现有数据。")
+                Label("本地 / iCloud 云盘手动备份", systemImage: "internaldrive.fill").font(.headline)
+                Text("导出完整的加密 `.accountbackup` 文件到本机、U 盘或「iCloud 云盘」文件夹。默认使用当前密码库主密码加密，恢复时会创建独立新库，不会覆盖现有数据。")
                     .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
 
                 Toggle("使用独立备份口令（默认沿用当前主密码）", isOn: $useCustomPass)
@@ -351,6 +366,282 @@ struct BackupView: View {
                         .disabled(working)
                 }
             }
+        }
+
+        if let icloudDir = LocalBackupStore.iCloudDriveDefaultFolder() {
+            ElevatedCard(padding: 16) {
+                HStack(spacing: 12) {
+                    Image(systemName: "icloud.and.arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Theme.accent)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.accent.opacity(0.12), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("通过 iCloud 云盘同步加密备份").font(.callout.weight(.semibold))
+                        Text("一键写入到 iCloud 云盘/AccountNativeBackups，由 macOS 自动同步至你的其他苹果设备（文件全程端到端加密）。")
+                            .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer()
+                    Button("备份到 iCloud") { quickBackupToFolder(icloudDir) }
+                        .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        .disabled(working)
+                }
+            }
+        }
+    }
+
+    // MARK: - Schedule Tab (Plan A: Catch-up + Unlock-time Execution)
+    @ViewBuilder private var scheduleTab: some View {
+        let auto = model.dav.auto
+        let nextDate = auto.nextScheduledDate()
+        let isICloud = !auto.localFolder.isEmpty && LocalBackupStore.isInsideICloudDrive(auto.localFolder)
+
+        ElevatedCard(padding: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(auto.frequency == .off ? Theme.textMuted : Theme.accent)
+                        .frame(width: 8, height: 8)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(auto.frequency == .off ? "定时自动备份已关闭" : "定时自动备份已开启（\(scheduleSummaryText)）")
+                            .font(.callout.weight(.semibold))
+                        if let nextDate {
+                            Text(nextDate <= Date()
+                                 ? "已到期：有改动时将在解锁状态自动补跑"
+                                 : "下次计划时间：\(nextDate.formatted(date: .abbreviated, time: .shortened))")
+                                .font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Text("开启后将在设定周期到达且密码库有改动时自动加密备份。")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer()
+                    Button { runAutoNow() } label: {
+                        Label("立即执行一次", systemImage: "play.fill")
+                    }
+                    .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    .disabled(working || model.autoBackingUp || !auto.hasEnabledTarget)
+                }
+
+                if !auto.lastAutoStatus.isEmpty {
+                    Divider()
+                    HStack(spacing: 6) {
+                        Image(systemName: "clock.badge.checkmark")
+                            .font(.caption)
+                            .foregroundStyle(Theme.accent)
+                        Text("最近记录：\(auto.lastAutoStatus)")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+            }
+        }
+
+        ElevatedCard(padding: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("执行周期与时间", systemImage: "calendar.badge.clock").font(.headline)
+
+                LabeledField(title: "循环周期") {
+                    Picker("循环周期", selection: $model.dav.auto.frequency) {
+                        ForEach(BackupFrequency.allCases) { freq in
+                            Text(freq.label).tag(freq)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+                    .onChange(of: model.dav.auto.frequency) { _, _ in persistSchedule() }
+                }
+
+                if model.dav.auto.frequency != .off {
+                    HStack(spacing: 18) {
+                        if model.dav.auto.frequency == .custom {
+                            LabeledField(title: "自定义间隔") {
+                                HStack(spacing: 8) {
+                                    Text("每").font(.callout).foregroundStyle(.secondary)
+                                    TextField("3", value: $model.dav.auto.customDays, format: .number)
+                                        .textFieldStyle(.plain)
+                                        .font(.callout.weight(.semibold).monospacedDigit())
+                                        .multilineTextAlignment(.center)
+                                        .frame(width: 48)
+                                        .padding(.horizontal, 6).padding(.vertical, 5)
+                                        .background(Theme.surfaceSubtle, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                                        .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
+                                    Stepper("", value: $model.dav.auto.customDays, in: 1...365)
+                                        .labelsHidden()
+                                    Text("天").font(.callout).foregroundStyle(.secondary)
+                                }
+                                .onChange(of: model.dav.auto.customDays) { _, val in
+                                    let clamped = max(1, min(365, val))
+                                    if clamped != val { model.dav.auto.customDays = clamped }
+                                    persistSchedule()
+                                }
+                            }
+                        }
+
+                        LabeledField(title: "偏好时间") {
+                            DatePicker("", selection: scheduleTimeBinding, displayedComponents: .hourAndMinute)
+                                .labelsHidden()
+                                .datePickerStyle(.stepperField)
+                        }
+                    }
+                }
+            }
+        }
+
+        ElevatedCard(padding: 18) {
+            VStack(alignment: .leading, spacing: 14) {
+                Label("备份目标（可多选）", systemImage: "externaldrive.connected.to.line.below").font(.headline)
+
+                // Target 1: Jianguoyun Cloud
+                HStack(alignment: .center, spacing: 10) {
+                    Toggle(isOn: $model.dav.auto.enableCloud) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("坚果云 WebDAV").font(.callout.weight(.medium))
+                            Text(isConfigured ? "已绑定：\(model.dav.username) / \(model.dav.folder)" : "尚未配置坚果云，请先在「坚果云」标签页完成连接")
+                                .font(.caption).foregroundStyle(isConfigured ? Theme.textSecondary : Color.orange)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .onChange(of: model.dav.auto.enableCloud) { _, _ in persistSchedule() }
+
+                    if !isConfigured {
+                        Button("去配置") { tab = .cloud }
+                            .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                    }
+                }
+
+                Divider()
+
+                // Target 2: Local / iCloud Drive Folder
+                VStack(alignment: .leading, spacing: 10) {
+                    Toggle(isOn: $model.dav.auto.enableLocal) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            HStack(spacing: 6) {
+                                Text("本地 / iCloud 云盘文件夹").font(.callout.weight(.medium))
+                                if isICloud {
+                                    Text("iCloud 云盘")
+                                        .font(.caption2.weight(.semibold))
+                                        .foregroundStyle(Theme.accent)
+                                        .padding(.horizontal, 6).padding(.vertical, 2)
+                                        .background(Theme.accent.opacity(0.12), in: Capsule())
+                                }
+                            }
+                            Text(auto.localFolder.isEmpty ? "请选择一个本地文件夹或 iCloud 云盘目录" : auto.localFolder)
+                                .font(.caption).foregroundStyle(.secondary)
+                                .lineLimit(1).truncationMode(.middle)
+                        }
+                    }
+                    .toggleStyle(.switch)
+                    .onChange(of: model.dav.auto.enableLocal) { _, _ in persistSchedule() }
+
+                    HStack(spacing: 8) {
+                        if let icloudDir = LocalBackupStore.iCloudDriveDefaultFolder() {
+                            Button {
+                                model.dav.auto.localFolder = icloudDir.path
+                                model.dav.auto.enableLocal = true
+                                persistSchedule()
+                                isError = false
+                                message = "已设为 iCloud 云盘目录：AccountNativeBackups"
+                            } label: {
+                                Label("一键设为 iCloud 云盘", systemImage: "icloud.fill")
+                            }
+                            .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        }
+                        Button("选择文件夹…") { pickLocalAutoFolder() }
+                            .buttonStyle(SecondaryPillButtonStyle(compact: true))
+                        Spacer()
+                        Picker("保留数", selection: $model.dav.auto.localKeep) {
+                            ForEach(keepOptions, id: \.self) { n in Text("留 \(n) 版").tag(n) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 92)
+                        .onChange(of: model.dav.auto.localKeep) { _, _ in persistSchedule() }
+                    }
+                }
+            }
+        }
+
+        HStack(spacing: 8) {
+            Image(systemName: "shield.lefthalf.filled")
+                .foregroundStyle(Theme.accent)
+            Text("零后台常驻进程 · 仅在解锁且内容有改动时静默执行；若到点时应用关闭或锁定，下次解锁 3 秒后自动补跑，无改动自动跳过。")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 4)
+    }
+
+    private var scheduleTimeBinding: Binding<Date> {
+        Binding(
+            get: {
+                Calendar.current.date(bySettingHour: model.dav.auto.hour, minute: model.dav.auto.minute, second: 0, of: Date()) ?? Date()
+            },
+            set: { newDate in
+                let comps = Calendar.current.dateComponents([.hour, .minute], from: newDate)
+                model.dav.auto.hour = comps.hour ?? 21
+                model.dav.auto.minute = comps.minute ?? 0
+                persistSchedule()
+            }
+        )
+    }
+
+    private var scheduleSummaryText: String {
+        let timeStr = String(format: "%02d:%02d", model.dav.auto.hour, model.dav.auto.minute)
+        switch model.dav.auto.frequency {
+        case .off: return "已关闭"
+        case .daily: return "每天 \(timeStr)"
+        case .weekly: return "每周 \(timeStr)"
+        case .monthly: return "每月 \(timeStr)"
+        case .custom: return "每 \(model.dav.auto.customDays) 天 \(timeStr)"
+        }
+    }
+
+    private func persistSchedule() {
+        try? model.saveConfigThrowing()
+    }
+
+    private func pickLocalAutoFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.allowsMultipleSelection = false
+        panel.prompt = "选择备份文件夹"
+        if panel.runModal() == .OK, let url = panel.url {
+            model.dav.auto.localFolder = url.path
+            model.dav.auto.enableLocal = true
+            persistSchedule()
+            isError = false
+            message = "已设置自动备份目录：\(url.lastPathComponent)"
+        }
+    }
+
+    private func quickBackupToFolder(_ dir: URL) {
+        guard let vault = model.vault else { return }
+        runTask(initial: "正在写入加密快照到 iCloud 云盘…") {
+            let data = try await Task.detached { try vault.snapshot() }.value
+            let backupPrefix = prefix
+            let keep = model.dav.auto.localKeep
+            let (file, _) = try await Task.detached {
+                try LocalBackupStore.saveSnapshot(data, to: dir, prefix: backupPrefix, keep: keep)
+            }.value
+            let now = Date()
+            model.dav.auto.lastLocalBackupDigest = try vault.contentDigest()
+            model.dav.auto.lastLocalBackupDate = now
+            model.lastBackup = now
+            try? model.saveConfigThrowing()
+            isError = false
+            message = "已加密备份到 iCloud 云盘（\(file.lastPathComponent)）。"
+        }
+    }
+
+    private func runAutoNow() {
+        runTask(initial: "正在按当前计划执行加密备份…") {
+            let result = await model.runAutoBackup(force: true)
+            isError = !result.succeeded
+            message = result.summary
         }
     }
 

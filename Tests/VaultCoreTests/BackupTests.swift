@@ -59,6 +59,39 @@ extension VaultTests {
         server.failUpload = true
         do { try await client.upload(data,name:"account-current-1700000004.accountbackup"); preconditionFailure("must fail on disconnect") } catch {}
         XCTAssertTrue(server.files["account-current-1700000004.accountbackup"] == nil)
-        print("PASS WebDAV upload/readback, snapshot, delete, restore, retention isolation, corruption and interruption (mock transport)")
+
+        // Scheduled auto-backup (Plan A) & LocalBackupStore rolling retention tests
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(secondsFromGMT: 0)!
+        let base = cal.date(from: DateComponents(year: 2026, month: 6, day: 10, hour: 21, minute: 0))!
+        var sched = AutoBackupConfig()
+        XCTAssertFalse(sched.isDue(now: base, calendar: cal))
+        sched.frequency = .daily; sched.hour = 21; sched.minute = 0; sched.enableLocal = true
+        let localDir = location().deletingLastPathComponent().appendingPathComponent("local-auto-\(UUID().uuidString)", isDirectory: true)
+        sched.localFolder = localDir.path
+        // First time enabled: before 21:00 not due; at 21:00 due
+        XCTAssertFalse(sched.isDue(now: base.addingTimeInterval(-60), calendar: cal))
+        XCTAssertTrue(sched.isDue(now: base, calendar: cal))
+        // After running at 21:00, next daily slot is +1 day 21:00 (catch-up works if checked at +1 day 22:00)
+        sched.lastAutoBackupDate = base
+        XCTAssertFalse(sched.isDue(now: base.addingTimeInterval(3600), calendar: cal))
+        XCTAssertTrue(sched.isDue(now: base.addingTimeInterval(25 * 3600), calendar: cal))
+        // Weekly & Custom(3)
+        sched.frequency = .weekly
+        XCTAssertFalse(sched.isDue(now: base.addingTimeInterval(6 * 86400), calendar: cal))
+        XCTAssertTrue(sched.isDue(now: base.addingTimeInterval(7 * 86400), calendar: cal))
+        sched.frequency = .custom; sched.customDays = 3
+        XCTAssertFalse(sched.isDue(now: base.addingTimeInterval(2 * 86400), calendar: cal))
+        XCTAssertTrue(sched.isDue(now: base.addingTimeInterval(3 * 86400), calendar: cal))
+        // LocalBackupStore snapshot + verify + rolling prune (keep 2)
+        let r1 = try LocalBackupStore.saveSnapshot(snap, to: localDir, prefix: "account-local-", keep: 2)
+        let r2 = try LocalBackupStore.saveSnapshot(snap, to: localDir, prefix: "account-local-", keep: 2)
+        let r3 = try LocalBackupStore.saveSnapshot(snap, to: localDir, prefix: "account-local-", keep: 2)
+        XCTAssertEqual(r1.pruned, 0); XCTAssertEqual(r2.pruned, 0); XCTAssertEqual(r3.pruned, 1)
+        let remaining = try FileManager.default.contentsOfDirectory(at: localDir, includingPropertiesForKeys: nil).filter { $0.pathExtension == "accountbackup" }
+        XCTAssertEqual(remaining.count, 2)
+        let verifyLocal = try Vault.read(r3.file); try verifyLocal.unlock(pass); XCTAssertEqual(verifyLocal.entries.count, 1)
+        try? FileManager.default.removeItem(at: localDir)
+
+        print("PASS WebDAV upload/readback, snapshot, delete, restore, retention isolation, corruption, interruption, auto-schedule and local/iCloud store")
     }
 }

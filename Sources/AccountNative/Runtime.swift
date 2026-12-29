@@ -77,18 +77,53 @@ import VaultCore
                     CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:false)?.post(tap:.cghidEventTap)
                 }; return true
             }
-            guard let usernameField = focused(), attribute(usernameField,kAXRoleAttribute) == kAXTextFieldRole, attribute(usernameField,kAXSubroleAttribute) != kAXSecureTextFieldSubrole else {
+            guard let initialField = focused() else {
+                model?.error = "未检测到聚焦的输入框，请先点击账号或密码输入框后重试。"; return
+            }
+            let initialRole = attribute(initialField, kAXRoleAttribute)
+            let initialSubrole = attribute(initialField, kAXSubroleAttribute)
+
+            // Support 2-step login pages (e.g. Apple ID / Google in Safari) when cursor is already inside a password field.
+            if initialSubrole == kAXSecureTextFieldSubrole {
+                if !send(password, to: initialField) { model?.error = "密码框焦点变化，已停止填充。" }
+                return
+            }
+
+            // Safari / WebKit often exposes <input autocomplete="username"> as AXComboBox in addition to AXTextField.
+            guard initialRole == kAXTextFieldRole || initialRole == kAXComboBoxRole else {
                 model?.error = "目标不是可识别的账号输入框，已停止填充。"; return
             }
-            guard send(entry.username,to:usernameField) else { model?.error = "输入焦点已变化，已停止填充。"; return }
-            CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:true)?.post(tap:.cghidEventTap)
-            CGEvent(keyboardEventSource:nil,virtualKey:48,keyDown:false)?.post(tap:.cghidEventTap)
-            DispatchQueue.main.asyncAfter(deadline:.now()+0.15) {
+            guard send(entry.username, to: initialField) else { model?.error = "输入焦点已变化，已停止填充。"; return }
+
+            func postTab() {
+                CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: true)?.post(tap: .cghidEventTap)
+                CGEvent(keyboardEventSource: nil, virtualKey: 48, keyDown: false)?.post(tap: .cghidEventTap)
+            }
+
+            @MainActor func tryFillPassword(remainingTabs: Int) {
                 guard model?.unlocked == true, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else { return }
-                guard let passwordField = focused(), attribute(passwordField,kAXSubroleAttribute) == kAXSecureTextFieldSubrole else {
-                    model?.error = "下一输入框未标识为安全密码框，未发送密码。"; return
+                guard let nextField = focused() else {
+                    model?.error = "未定位到密码输入框，未发送密码。"; return
                 }
-                if !send(password,to:passwordField) { model?.error = "密码框焦点变化，已停止填充。" }
+                if attribute(nextField, kAXSubroleAttribute) == kAXSecureTextFieldSubrole {
+                    if !send(password, to: nextField) { model?.error = "密码框焦点变化，已停止填充。" }
+                    return
+                }
+                // If Tab landed on an intermediate link/button (e.g. "Forgot password?" in Safari), allow 1 extra Tab hop while still strictly requiring AXSecureTextField before typing.
+                let nextRole = attribute(nextField, kAXRoleAttribute)
+                if remainingTabs > 0 && nextRole != kAXTextFieldRole && nextRole != kAXComboBoxRole {
+                    postTab()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                        tryFillPassword(remainingTabs: remainingTabs - 1)
+                    }
+                    return
+                }
+                model?.error = "下一输入框未标识为安全密码框，未发送密码。"
+            }
+
+            postTab()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+                tryFillPassword(remainingTabs: 1)
             }
         }
     }
