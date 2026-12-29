@@ -164,7 +164,9 @@ public final class Vault {
             guard let old = payload else { throw VaultError.locked }
             var current = old.profile ?? VaultProfile()
             let trimmed = password?.trimmingCharacters(in: .whitespacesAndNewlines)
-            current.davPassword = (trimmed?.isEmpty == false) ? trimmed : nil
+            let normalized = (trimmed?.isEmpty == false) ? trimmed : nil
+            guard current.davPassword != normalized else { return }
+            current.davPassword = normalized
             payload?.profile = current
             do { try save() } catch { payload = old; throw error }
         }
@@ -283,6 +285,21 @@ public final class Vault {
             guard data.count <= 64 * 1024 * 1024 else { throw VaultError.invalid("密码库超出 64 MB 限制，请移除部分图标或拆分密码库。") }
             try Self.atomicWrite(data,to:location)
             key = replacement; envelope = env; payload = updated
+        }
+    }
+    public func contentDigest() throws -> String {
+        try stateLock.withLock {
+            guard key != nil else { throw VaultError.locked }
+            return SHA256.hash(data: envelope.content).map { String(format: "%02x", $0) }.joined()
+        }
+    }
+    public func snapshot() throws -> Data {
+        try stateLock.withLock {
+            guard let key else { throw VaultError.locked }
+            let data = try encoded(using: envelope)
+            let check = try JSONDecoder().decode(Envelope.self, from: data)
+            _ = try Crypto.open(check.content, key: key, context: check.context + "|content")
+            return data
         }
     }
     public func backup(password: String) throws -> Data {

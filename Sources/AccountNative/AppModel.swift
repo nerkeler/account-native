@@ -300,17 +300,18 @@ import Security
             return target
         } done: { value in self.lock(); self.vault = value; self.selectedFile = value.location; self.refreshFiles(); self.refresh(); self.rememberIdentity(); self.lastActivity = Date(); self.status = "已恢复到新密码库" }
     }
-    func saveConfig(appPassword: String? = nil) {
-        perform {
-            guard let vault else { throw VaultError.locked }
-            _ = try dav.directory()
-            try Vault.atomicWrite(JSONEncoder().encode(dav), to: root.appendingPathComponent("config-\(vault.envelope.id).json"))
-            if let appPassword {
-                try vault.updateDAVPassword(appPassword)
-                self.profile = vault.profile
-            }
-            status = "备份配置已保存（应用密码已加密存入当前密码库）"
+    func saveConfigThrowing(appPassword: String? = nil) throws {
+        guard let vault else { throw VaultError.locked }
+        _ = try dav.directory()
+        try Vault.atomicWrite(JSONEncoder().encode(dav), to: root.appendingPathComponent("config-\(vault.envelope.id).json"))
+        if let appPassword {
+            try vault.updateDAVPassword(appPassword)
+            self.profile = vault.profile
         }
+        status = "备份配置已保存"
+    }
+    func saveConfig(appPassword: String? = nil) {
+        perform { try saveConfigThrowing(appPassword: appPassword) }
     }
     func enableTouchID(then: (() -> Void)? = nil) {
         guard let vault, vault.isUnlocked else { error = VaultError.locked.localizedDescription; return }

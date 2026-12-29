@@ -17,12 +17,13 @@
 
 ## Highlights
 
-- **Native macOS Experience**: Built purely in SwiftUI & AppKit for Apple Silicon (macOS 14+). Lightweight (~5 MB), instant startup, Dark & Light mode, collapsible sidebar (`⌥⌘S`), three-pane inspector, full-width table view, and drag-and-drop account reordering.
-- **Offline-First & Zero Telemetry**: No background sync, no analytics, no accounts required. Network requests only happen when you explicitly fetch a website icon or run a manual WebDAV backup.
+- **Native macOS Experience**: Built purely in SwiftUI & AppKit for Apple Silicon (macOS 14+). Lightweight (~6 MB, DMG ~2.4 MB), instant startup, Auto / Light / Dark appearance switcher, collapsible sidebar (`⌥⌘S`), three-pane inspector with keyboard arrow navigation, full-width table view with double-click editing, and drag-and-drop account reordering.
+- **Offline-First & Zero Telemetry**: No background sync, no analytics, no accounts required. Network requests only happen when you explicitly fetch a website icon or trigger a manual WebDAV action.
 - **Independent Encrypted Vaults**: Separate personal, work, and project identities into isolated `.accountvault` files, each with its own master passphrase, 256-bit random data key, and customizable profile (name, subtitle, avatar/icon).
 - **Strong Modern Cryptography**: Official Argon2id v19 (`64 MiB`, `t=3`, `p=4`) key derivation + AES-256-GCM full-vault encryption + per-entry secret sealing (passwords are only decrypted on demand).
-- **Portable Encrypted Backups**: Local encrypted `.accountbackup` files with an independent backup passphrase, plus manual WebDAV / Jianguoyun upload with readback SHA-256 verification and per-vault version retention.
-- **Browser & Desktop Autofill**: Bundled Chromium (Chrome / Edge) MV3 extension + Native Messaging bridge with exact HTTPS origin matching and per-request macOS confirmation, plus global Quick Search (`⌃⌥Space`) with Accessibility-guarded Auto-Type.
+- **One-Click Encrypted Backups**: Local `.accountbackup` export and manual WebDAV / Jianguoyun cloud backup — reuses your vault's master password by default (optional independent backup passphrase in Advanced), stores WebDAV app passwords encrypted inside the vault, skips unchanged uploads, verifies readback SHA-256, and auto-prunes to the latest 5 versions by default.
+- **Flexible Password Generator**: Cryptographically secure 4–128 character generator (default 18 chars) with manual numeric input, stepper, everyday presets (`6 / 8 / 12 / 16 / 18`), and live strength meter.
+- **Browser & Desktop Autofill**: Bundled Chromium (Chrome / Edge) MV3 extension + Native Messaging bridge with exact HTTPS origin matching and per-request macOS confirmation, plus global Quick Search (`⌃⌥Space`) with Accessibility-guarded Auto-Type for Safari and native apps.
 - **Multi-Strategy Site Icons**: Safe HTTPS redirect-following HTML discovery (`apple-touch-icon`, PNG/ICO/CDN icons), root-domain fallback, public icon fallback, or local image upload — encrypted inside your vault.
 
 ## Requirements & Quick Start

@@ -32,23 +32,33 @@ extension VaultTests {
         let server = FakeDAV(); var config = DAVConfig(); config.username = "tester"; config.keep = 1
         let client = WebDAV(config:config,password:"app-password",transport:server.send)
         let v = try make(); try v.upsert(Entry(title:"private",username:"u"),password:"private-password")
+        try v.updateDAVPassword("app-pass-1")
+        let d1 = try v.contentDigest()
+        try v.updateDAVPassword("app-pass-1")
+        XCTAssertEqual(try v.contentDigest(), d1)
+        let snap = try v.snapshot()
+        let snapURL = location(); try Vault.atomicWrite(snap, to: snapURL)
+        let snapVault = try Vault.read(snapURL); try snapVault.unlock(pass)
+        XCTAssertEqual(snapVault.entries.count, 1)
         let data = try v.backup(password:"backup passphrase 123")
-        try await client.upload(data,name:"account-current-001.accountbackup")
+        try await client.upload(data,name:"account-current-1700000001.accountbackup")
         XCTAssertEqual(server.files.count,1)
         XCTAssertFalse(String(decoding:server.files.values.first!,as:UTF8.self).contains("private-password"))
-        server.files["account-other-000.accountbackup"] = data
-        try await client.upload(data,name:"account-current-002.accountbackup")
+        server.files["account-other-1700000000.accountbackup"] = data
+        try await client.upload(data,name:"account-current-1700000002.accountbackup")
         try await client.prune(prefix:"account-current-")
-        XCTAssertTrue(server.files["account-current-001.accountbackup"] == nil)
-        XCTAssertTrue(server.files["account-other-000.accountbackup"] != nil)
-        let temp = location(); try Vault.atomicWrite(try await client.download("account-current-002.accountbackup"),to:temp)
+        XCTAssertTrue(server.files["account-current-1700000001.accountbackup"] == nil)
+        XCTAssertTrue(server.files["account-other-1700000000.accountbackup"] != nil)
+        let temp = location(); try Vault.atomicWrite(try await client.download("account-current-1700000002.accountbackup"),to:temp)
         let restored = try Vault.read(temp); try restored.unlock("backup passphrase 123"); XCTAssertEqual(restored.entries.count,1)
+        try await client.delete("account-other-1700000000.accountbackup")
+        XCTAssertTrue(server.files["account-other-1700000000.accountbackup"] == nil)
         server.corrupt = true
-        do { try await client.upload(data,name:"account-current-003.accountbackup"); preconditionFailure("must reject mismatch") } catch {}
-        XCTAssertTrue(server.files["account-current-002.accountbackup"] != nil)
+        do { try await client.upload(data,name:"account-current-1700000003.accountbackup"); preconditionFailure("must reject mismatch") } catch {}
+        XCTAssertTrue(server.files["account-current-1700000002.accountbackup"] != nil)
         server.failUpload = true
-        do { try await client.upload(data,name:"account-current-004.accountbackup"); preconditionFailure("must fail on disconnect") } catch {}
-        XCTAssertTrue(server.files["account-current-004.accountbackup"] == nil)
-        print("PASS WebDAV upload/readback, restore, retention isolation, corruption and interruption (mock transport)")
+        do { try await client.upload(data,name:"account-current-1700000004.accountbackup"); preconditionFailure("must fail on disconnect") } catch {}
+        XCTAssertTrue(server.files["account-current-1700000004.accountbackup"] == nil)
+        print("PASS WebDAV upload/readback, snapshot, delete, restore, retention isolation, corruption and interruption (mock transport)")
     }
 }

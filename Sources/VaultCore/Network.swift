@@ -148,8 +148,22 @@ public struct DAVConfig: Codable {
     public var endpoint = "https://dav.jianguoyun.com/dav/"
     public var username = ""
     public var folder = "AccountNative"
-    public var keep = 10
+    public var keep = 5
+    public var autoPrune = true
+    public var lastBackupDigest: String? = nil
+    public var lastBackupDate: Date? = nil
     public init() {}
+    enum CodingKeys: String, CodingKey { case endpoint, username, folder, keep, autoPrune, lastBackupDigest, lastBackupDate }
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        endpoint = try c.decodeIfPresent(String.self, forKey: .endpoint) ?? "https://dav.jianguoyun.com/dav/"
+        username = try c.decodeIfPresent(String.self, forKey: .username) ?? ""
+        folder = try c.decodeIfPresent(String.self, forKey: .folder) ?? "AccountNative"
+        keep = try c.decodeIfPresent(Int.self, forKey: .keep) ?? 5
+        autoPrune = try c.decodeIfPresent(Bool.self, forKey: .autoPrune) ?? true
+        lastBackupDigest = try c.decodeIfPresent(String.self, forKey: .lastBackupDigest)
+        lastBackupDate = try c.decodeIfPresent(Date.self, forKey: .lastBackupDate)
+    }
     public func directory() throws -> URL {
         let ep = endpoint.trimmingCharacters(in: .whitespacesAndNewlines)
         let dirName = folder.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -158,7 +172,25 @@ public struct DAVConfig: Codable {
         return base.appendingPathComponent(dirName, isDirectory: true)
     }
 }
-public struct RemoteBackup: Identifiable { public var id: String { name }; public var name: String }
+public struct RemoteBackup: Identifiable {
+    public var id: String { name }
+    public var name: String
+    public var timestamp: Date? {
+        // Format: account-<vaultUUID>-<unixSeconds>-<uuid>.accountbackup
+        let trimmed = name.replacingOccurrences(of: ".accountbackup", with: "")
+        let parts = trimmed.split(separator: "-")
+        for part in parts where part.count == 10 && part.allSatisfy(\.isNumber) {
+            if let seconds = TimeInterval(part) { return Date(timeIntervalSince1970: seconds) }
+        }
+        return nil
+    }
+    public var displayTitle: String {
+        if let date = timestamp {
+            return date.formatted(date: .numeric, time: .shortened)
+        }
+        return name
+    }
+}
 public struct WebDAV {
     public let config: DAVConfig
     public let password: String
@@ -229,6 +261,13 @@ public struct WebDAV {
         parser.shouldProcessNamespaces = true; parser.shouldResolveExternalEntities = false; parser.delegate = delegate
         guard parser.parse() else { throw VaultError.invalid("备份列表格式无效。") }
         return Array(Set(delegate.names.filter(Self.validName))).sorted(by: >).map { RemoteBackup(name: $0) }
+    }
+    public func delete(_ name: String) async throws {
+        guard Self.validName(name) else { throw VaultError.invalid("备份文件名无效。") }
+        let (_, response) = try await transport(request("DELETE", url: try config.directory().appendingPathComponent(name)), 1024 * 1024)
+        guard [200, 204, 404].contains(response.statusCode) else {
+            throw VaultError.invalid(Self.statusMessage("删除远程备份", code: response.statusCode))
+        }
     }
     public func prune(prefix: String) async throws {
         let backups = try await list().filter { $0.name.hasPrefix(prefix) }

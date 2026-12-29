@@ -573,7 +573,27 @@ struct SplitWorkspaceView: View {
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
                 .environment(\.defaultMinListRowHeight, 54)
+                .focusable(interactions: .activate)
+                .onKeyPress(.upArrow) {
+                    stepSelection(-1)
+                    return .handled
+                }
+                .onKeyPress(.downArrow) {
+                    stepSelection(1)
+                    return .handled
+                }
             }
+        }
+    }
+
+    private func stepSelection(_ delta: Int) {
+        let items = model.filtered
+        guard !items.isEmpty else { return }
+        if let current = model.selected, let idx = items.firstIndex(where: { $0.id == current }) {
+            let next = min(max(idx + delta, 0), items.count - 1)
+            model.selected = items[next].id
+        } else {
+            model.selected = items.first?.id
         }
     }
 
@@ -1174,6 +1194,22 @@ struct FullTableView: View {
                 TableColumn("官网", value: \.url).width(min: 180, ideal: 250)
                 TableColumn("标签", value: \.tags).width(min: 90, ideal: 130)
                 TableColumn("备注", value: \.note)
+            }
+            .contextMenu(forSelectionType: Entry.ID.self) { ids in
+                if let id = ids.first, let entry = model.filtered.first(where: { $0.id == id }) {
+                    Button("复制账号") { model.copy(entry.username) }.disabled(entry.username.isEmpty)
+                    Button("复制密码") { model.perform { model.copy(try model.password(entry)) } }
+                    Divider()
+                    Button("编辑") { model.edit(entry) }.disabled(entry.deleted)
+                    Button(entry.favorite ? "取消收藏" : "收藏") { model.toggleFavorite(entry) }
+                    Button("打开官网") { if let url = Site.url(entry.url) { NSWorkspace.shared.open(url) } }.disabled(Site.url(entry.url) == nil)
+                    Divider()
+                    Button(entry.deleted ? "恢复" : "移入回收站") { model.trash(entry) }
+                }
+            } primaryAction: { ids in
+                if let id = ids.first, let entry = model.filtered.first(where: { $0.id == id }), !entry.deleted {
+                    model.edit(entry)
+                }
             }
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.border, lineWidth: 1))
