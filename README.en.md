@@ -31,7 +31,19 @@
 - **Apple Silicon Mac** running **macOS 14.0+**
 - No Python, Node.js, Homebrew, or external database required to run.
 
-### Install via DMG (Recommended)
+### Install via Homebrew (Recommended)
+
+```bash
+brew install --cask --no-quarantine nerkeler/tap/account-native
+```
+
+Upgrade later:
+
+```bash
+brew upgrade --cask --no-quarantine nerkeler/tap/account-native
+```
+
+### Install via DMG
 
 1. Download **`Account-Native-arm64.dmg`** from [GitHub Releases](https://github.com/nerkeler/account-native/releases/latest).
 2. Open the DMG and drag **`Account Native.app`** into **`Applications`**.
